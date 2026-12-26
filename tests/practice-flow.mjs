@@ -84,7 +84,7 @@ const globals = {
   },
   clearInterval: (id) => intervals.delete(id),
   localStorage: {
-    getItem: (k) => storage.get(k) || null,
+    getItem: (k) => storage.get(k) ?? null,
     setItem: (k, v) => storage.set(k, v),
   },
   document: {
@@ -579,6 +579,7 @@ assert.notEqual(model.feedback.kind, 'success');
 act((m) => m.setAnswer(m.target));
 act((m) => m.submit());
 assert.equal(model.stars, repeatStars + 1, 'replay does not duplicate reward');
+assert.equal(model.repeatedSuccess, true, 'repeat feedback must not promise a second star');
 console.log(
   'PASS repeat exercise: same material, cleared input, unchanged lesson position, retry after success, single award',
 );
@@ -626,4 +627,58 @@ assert.equal(model.stars, experimentalStars + 1, 'ordered final fragments comple
 act(() => speechOptions.onResult({ text: model.target.toLowerCase(), experimental: true }));
 assert.equal(model.stars, experimentalStars + 1, 'duplicate final does not award twice');
 console.log('PASS final exact experimental answers accepted; partial and unrelated speech rejected');
+
+act((m) => {
+  m.update('unit', 0);
+  m.update('length', 3);
+  m.navigate('words', 'type');
+});
+const skipStars = model.stars;
+assert.equal(model.target, 'МАМА');
+act((m) => m.next(true));
+assert(model.done);
+assert.equal(model.skippedCount, 1);
+act((m) => m.continueLesson());
+assert.equal(model.settings.unit, 0, 'a skipped single word cannot unlock a later topic');
+assert.equal(model.target, 'МАМА');
+assert.equal(model.skippedCount, 0);
+assert.equal(model.stars, skipStars);
+act((m) => m.setAnswer(m.target));
+act((m) => m.submit());
+act((m) => m.next());
+act((m) => m.continueLesson());
+assert(model.settings.unit > 0, 'answering the skipped word enables ordinary continuation');
+assert.equal(model.stars, skipStars + 1);
+
+act((m) => m.navigate('letters', 'type'));
+const firstSkipped = model.target;
+act((m) => m.next(true));
+act((m) => m.setAnswer(m.target));
+act((m) => m.submit());
+act((m) => m.next());
+const lastSkipped = model.target;
+act((m) => m.next(true));
+assert.equal(model.skippedCount, 2);
+act((m) => m.continueLesson());
+assert.equal(model.lessonLength, 2);
+assert.equal(model.target, firstSkipped);
+act((m) => m.setAnswer(m.target));
+act((m) => m.submit());
+act((m) => m.next());
+assert.equal(model.target, lastSkipped);
+act((m) => m.navigate('words', 'read'));
+assert.equal(model.skippedCount, 0);
+assert(model.pool.includes(model.target), 'retry deck never leaks into another section');
+console.log('PASS skipped cards stay in topic, repeat in order, and clear on navigation');
+
 for (const slot of slots) slot?.cleanup?.();
+for (const unreadable of ['{broken', 'null', '[]', '""', '']) {
+  slots.length = 0;
+  storage.set('reading-steps-v3', unreadable);
+  render();
+  assert(model.ready && model.storageWarning);
+  act((m) => m.update('unit', 2));
+  assert.equal(storage.get('reading-steps-v3'), unreadable);
+  for (const slot of slots) slot?.cleanup?.();
+}
+console.log('PASS unreadable local progress survives initialization and later settings changes');

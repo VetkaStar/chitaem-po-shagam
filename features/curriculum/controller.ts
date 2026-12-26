@@ -157,12 +157,24 @@ export class CurriculumController extends EntryCommands {
       position: this.state.customRoutes[branch.id]?.position ?? 0 }));
   }
   programPracticeOffer() { return practiceOffer(this.state, this.supply); }
+  programPracticeOffers() {
+    const offer = this.programPracticeOffer();
+    return offer ? this.programPracticeOptions().filter(branch =>
+      branch.programId === offer.programId && branch.anchorNodeId === offer.anchorNodeId &&
+      !this.state.programPracticeDismissed?.includes(branch.id) &&
+      branch.position < branch.steps.length) : [];
+  }
   currentProgramPractice() {
     const selected = selectedPractice(this.state);
     return selected ? practiceBranches(this.supply).find(branch => branch.id === selected.branchId) : undefined;
   }
-  selectProgramPractice(branchId: string) {
-    return this.serial(async () => { const s = this.snapshot(); enterPractice(s, this.supply, branchId); return this.save(s); });
+  selectProgramPractice(branchId: string, fromOffer = false) {
+    return this.serial(async () => {
+      const s = this.snapshot();
+      if (fromOffer) this.closePracticeOffers(s, branchId);
+      enterPractice(s, this.supply, branchId);
+      return this.save(s);
+    });
   }
   returnToProgram() {
     return this.serial(async () => { const s = this.snapshot(); returnFromPractice(s); return this.save(s); });
@@ -170,8 +182,29 @@ export class CurriculumController extends EntryCommands {
   dismissProgramPractice(branchId: string) {
     return this.serial(async () => {
       const s = this.snapshot();
-      if (practiceOffer(s, this.supply)?.id !== branchId) throw new Error('STALE_PRACTICE_OFFER');
-      s.programPracticeDismissed = [...(s.programPracticeDismissed ?? []), branchId];
+      this.closePracticeOffers(s, branchId);
+      return this.save(s);
+    });
+  }
+  private closePracticeOffers(s: ProgressState, branchId: string) {
+    const group = this.programPracticeOffers().map(branch => branch.id);
+    if (!group.includes(branchId)) throw new Error('STALE_PRACTICE_OFFER');
+    s.programPracticeDismissed = [...(s.programPracticeDismissed ?? []), ...group];
+  }
+  continueGuidedPractice(verifier: 'companion') {
+    return this.serial(async () => {
+      const s = this.snapshot();
+      const plan = this.pending;
+      const position = s.profile.currentProgramId && s.profile.programs[s.profile.currentProgramId];
+      if (verifier !== 'companion' || s.studyMode !== 'recommended' || !position ||
+          !plan || plan.token.storageRevision !== s.storageRevision ||
+          !['capability_support_needed', 'needs_new_probe', 'missing_skill'].includes(plan.action.kind) ||
+          plan.action.nodeId !== position.nodeId || s.profile.activeInstance || position.activeInfo)
+        throw new Error('STALE_PRACTICE_DECISION');
+      // Keep every remaining teaching step. The vendor's continuePracticeOnly
+      // advances immediately to the next node, even midway through teaching.
+      position.practiceOnly = true;
+      s.profile.revision++;
       return this.save(s);
     });
   }

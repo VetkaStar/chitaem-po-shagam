@@ -339,7 +339,22 @@ try {
   assert.equal((await snapshot()).studyMode, 'recommended');
   await page.getByRole('heading', {name: 'Моя учебная дорожка', exact: true}).waitFor();
   await click('Продолжить программу');
+  const placedActions = (await snapshot()).profile.currentVisit.actions;
   await click('Дальше');
+  // Placement can offer optional pilot practice before the authored episode.
+  const decline = 'Продолжить обычный маршрут';
+  const declineButton = page.getByRole('button', { name: decline, exact: true });
+  if (await declineButton.isVisible()) {
+    const id = await page.evaluate(
+      () => window.onboardingHarness.controller.programPracticeOffer()?.id,
+    );
+    const before = await snapshot();
+    assert.ok(id && !before.programPracticeDismissed?.includes(id));
+    assert.equal(before.profile.currentVisit.actions, placedActions);
+    await click(decline);
+    assert.ok((await snapshot()).programPracticeDismissed.includes(id), 'decline must be saved');
+    assert.equal(await declineButton.count(), 0, 'one decline must resume the authored episode');
+  }
   const firstView = await page.evaluate(() =>
     window.onboardingHarness.controller.visible(),
   );
@@ -357,6 +372,7 @@ try {
       .activeInfo;
   assert.equal(savedInfo.episodeId, episodeId);
   assert.equal(savedInfo.stepId, expected.id);
+  assert.equal(formalState.profile.currentVisit.actions, placedActions + 1);
   await page.getByText(expected.instruction, { exact: true }).waitFor();
   await page.locator('.curriculum-step').waitFor();
   await reloadExact();
@@ -364,6 +380,12 @@ try {
     await page.evaluate(() => window.onboardingHarness.controller.visible()),
     firstView,
   );
+  // Reload opens the roadmap. Verify its public resume action also restores the same visible step.
+  await click('Продолжить задание');
+  await page.locator('.curriculum-step').getByText(expected.instruction, { exact: true }).waitFor();
+  const resumed = await snapshot();
+  assert.deepEqual(resumed.profile.programs[resumed.profile.currentProgramId].activeInfo, savedInfo);
+  assert.equal(resumed.profile.currentVisit.actions, formalState.profile.currentVisit.actions);
   await capture('formal-program-first-screen');
   completed.push(
     'CVC -> two real CV prerequisites -> explicit confirmation -> formal program first authored screen, exact reload',

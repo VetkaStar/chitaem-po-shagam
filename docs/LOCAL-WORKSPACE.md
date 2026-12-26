@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File tools/project.ps1 build
 
 `dev` открывает локальный сервер на http://127.0.0.1:3024 (если порт занят, Vite сообщает другой). `check` проверяет типы, тесты и сборку сайта. `build` собирает dist-pages.
 
-Публикация уже подготовленных коммитов: `powershell -ExecutionPolicy Bypass -File tools/project.ps1 publish`. Нужны установленный Git/OpenSSH и доступ к GitHub. Эти системные программы и браузер не входят в папку.
+После проверок команда `powershell -ExecutionPolicy Bypass -File tools/project.ps1 publish` публикует текущий коммит в `new-design`. Нужны чистая рабочая копия и доступ к GitHub через Git по HTTPS. [Порядок публикации](GITHUB-PAGES.md).
 
 Прогресс ребёнка хранится в браузере, а не в папке проекта. Копирование проекта не переносит его.
 

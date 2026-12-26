@@ -2,7 +2,11 @@
 
 Бесплатный тренажёр чтения by Vetka_Star. Для всех детей, с особым вниманием к детям с аутизмом, СДВГ и ЗПР.
 
-Рабочая папка: **C:\work\app\reading-app-design**. [Приложение](https://vetkastar.github.io/chitaem-po-shagam/).
+## Лицензии
+
+Код и материалы Vetka_Star доступны для некоммерческого использования на условиях, описанных в [LICENSING.md](LICENSING.md). Сторонние компоненты имеют собственные условия: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+[Открыть тренажёр](https://vetka.one/chitaem-po-shagam/). Для начала достаточно указать имя или псевдоним и возраст. Можно подобрать учебную программу или сразу перейти к упражнениям.
 
 ## Разработка
 
@@ -13,7 +17,8 @@ Node.js >=22.13.0. В отдельной установке: `pnpm install --fro
 - `pnpm run typecheck` — типы.
 - `pnpm run build:pages` — GitHub Pages.
 
-Push в new-design автоматически запускает тесты, проверку типов, сборку и публикацию.
+- `pnpm run test:production` - первый вход и занятия в собранном приложении. Нужны браузер и Playwright.
+- [Проверки и публикация на GitHub Pages](docs/GITHUB-PAGES.md)
 
 ## Документация
 
@@ -23,6 +28,7 @@ Push в new-design автоматически запускает тесты, п�
 - [Карта стилей](docs/STYLES.md)
 - [Упорядочивание и резервная копия](docs/REFACTOR-V4.md)
 - [Распознавание и проверка чтения](docs/READING.md)
+- [Переходы между заданиями](docs/PROGRAM-CONTINUITY.md)
 - [Учебная программа — основной документ](docs/CONTENT-PLAN.md)
 - [Список иллюстраций](docs/IMAGE-BRIEF.csv)
 - [История изменений](docs/CHANGELOG.md)

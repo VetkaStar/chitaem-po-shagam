@@ -25,10 +25,11 @@ export function restoreLessonProgress({
   setStorageWarning: Dispatch<SetStateAction<string>>;
 }) {
   try {
-    const raw = JSON.parse(
-      browserStorage.getItem('reading-steps-v3') || 'null',
-    );
-    if (raw) {
+    const stored = browserStorage.getItem('reading-steps-v3');
+    if (stored !== null) {
+      const raw = JSON.parse(stored);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        throw new Error('INVALID_LESSON_PROGRESS');
       setTrainerRewards?.(
         Array.isArray(raw.trainerRewards)
           ? raw.trainerRewards.filter(
@@ -120,9 +121,11 @@ export function restoreLessonProgress({
             .slice(-300),
         );
     }
+    return true;
   } catch {
     setStorageWarning(
-      'Сохранение недоступно. Можно заниматься, но результаты останутся только до закрытия страницы.',
+      'Не удалось прочитать сохранение. Прежние данные оставлены без изменений. Новые звёзды и настройки сохранятся только до перезагрузки.',
     );
+    return false;
   }
 }

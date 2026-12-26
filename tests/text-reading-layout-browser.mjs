@@ -121,7 +121,8 @@ async function run(depth=baseline||smoke?'deep':pager?'pager':'layout',selected=
             queueMicrotask(()=>{if(session.active){callbacks.onReady?.();callbacks.onLevel?.(.35);}});
             return {abort(){session.active=false;},setEnabled(value){session.active=value;}};}
         `}));
-        await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/__qa-text.html`);
+        // Cold Vite transforms for this isolated fixture can outlast the interaction timeout.
+        await p.goto(`http://127.0.0.1:${server.httpServer.address().port}/__qa-text.html`, { timeout: 30000 });
         await p.getByRole('heading',{name:'Привет, Проверка!'}).waitFor();
         await p.locator('.portal-grid').getByRole('button',{name:/ШАГ 6 Тексты/}).click();
         await installProbe(p);

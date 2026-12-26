@@ -3,11 +3,10 @@
 import TaskCardBody from '@/features/lesson/TaskCardBody';
 import { FreeExposureFrame } from '../free-practice/FreeExposureFrame';
 import { useEffect, useRef, useState } from 'react';
-import { Image as ImageIcon, Star, Volume2, X } from 'lucide-react';
+import { Image as ImageIcon, RotateCcw, Star, Volume2, X } from 'lucide-react';
 import { useIllustrationPreload } from '@/components/use-illustration-preload';
 import TaskInstruction from '@/components/task-instruction';
 import CompletionCelebration from '@/components/completion-celebration';
-import AutoAdvanceSettings from '@/components/auto-advance-settings';
 import AutoAdvance from '@/components/auto-advance';
 import IllustrationGallery from '@/components/illustration-gallery';
 import ExerciseHeader from '@/components/exercise-header';
@@ -86,7 +85,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
     setFlyInputStatus,
   } = model;
   // The word picture stays open only on the task it was opened for.
-  const pictureKey = `${target}-${index}`;
+  const pictureKey = `${model.sessionId}-${model.repeatEpoch}-${target}-${index}`;
   const [pictureOpenFor, setPictureOpenFor] = useState<string | null>(null);
   const showWordPicture = pictureOpenFor === pictureKey;
   useIllustrationPreload(wordIllustrations[target]);
@@ -103,7 +102,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
   const advanceSeconds = showBridge
     ? Math.max(15, settings.autoAdvanceSeconds)
     : settings.autoAdvanceSeconds;
-  const activityKey = `${stage}-${mode}-${target}-${index}-${model.repeatEpoch}-${done}`;
+  const activityKey = `${model.sessionId}-${stage}-${mode}-${target}-${index}-${model.repeatEpoch}-${done}`;
   const [stoppedActivity, setStoppedActivity] = useState<string | null>(null);
   const autoStopped = stoppedActivity === activityKey;
   const stopAdvance = () => setStoppedActivity(activityKey);
@@ -130,7 +129,9 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
           ? 'Включи микрофон и произнеси звук. Можно проверить вместе со взрослым.'
           : 'Включи микрофон и назови букву. Можно проверить вместе со взрослым.'
         : mode === 'read'
-          ? 'Включи микрофон и читай в своём темпе. Можно нажать на слог и продолжать с него или прочитать слово целиком.'
+          ? stage === 'syllables'
+            ? 'Прочитай слог в микрофон или проверь вместе со взрослым.'
+            : 'Включи микрофон и читай в своём темпе. Можно нажать на слог и продолжать с него или прочитать слово целиком.'
           : 'Введи ответ и нажми «Проверить» или Enter.';
   const restLabel = settings.breakMinutes
     ? `Отдых через ${settings.breakMinutes} ${plural(settings.breakMinutes, ['минуту', 'минуты', 'минут'])}`
@@ -197,17 +198,17 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
           : [],
   });
   useEffect(() => {
+    if (!exposure.ready || done || paused || parent || rest) return;
     if (
-      exposure.ready &&
       feedback.kind === 'success' &&
-      !done &&
-      !paused &&
-      !parent &&
-      !rest &&
       (!model.family || !showBridge || model.familyAssembled)
-    )
+    ) {
       nextButton.current?.focus({ preventScroll: true });
-  }, [exposure.ready, feedback.kind, done, paused, parent, rest, model.family, showBridge, model.familyAssembled]);
+    } else if (mode !== 'read' && !shownHint && !document.querySelector('.practice-menu[open]')) {
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [exposure.ready, feedback.kind, done, paused, parent, rest, model.family, showBridge, model.familyAssembled,
+    mode, shownHint, input, index, model.sessionId, model.repeatEpoch]);
   const blocked = parent || paused || rest || speaking || !exposure.ready ||
     (!!model.family && showBridge && !model.familyAssembled);
   const displayedTask = mode === 'fly' ? 'Поймай карточку' : task;
@@ -237,19 +238,21 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
   );
   return (
     <FreeExposureFrame ready={exposure.ready} blocker={exposure.blocker}>
-      <CompletionCelebration done={done} motion={settings.motion} />
+      <CompletionCelebration done={done && !model.skippedCount} motion={settings.motion} />
       <div
         className={'exercise task-card ' + feedback.kind}
         data-stage={stage}
         data-mode={mode}
         data-word-picture={wordRead && showWordPicture}
+        data-word-picture-layout={wordRead && !!(entry?.icon || wordIllustrations[target])}
+        data-word-picture-motion={settings.motion}
         data-family-picker={!!model.selectFamily && ((stage === 'syllables' && mode === 'read') || !!model.family)}
       >
         <ExerciseHeader
           number={Math.min(count + 1, model.lessonLength)}
           total={model.lessonLength}
-          completed={count}
-          label={done ? 'Все задания пройдены' : undefined}
+          completed={count - model.skippedCount}
+          label={done ? model.skippedCount ? 'Итоги занятия' : 'Все задания пройдены' : undefined}
           rest={restLabel}
         />
         <TaskCardBody
@@ -263,20 +266,24 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
             )}
           {done ? (
             <div className="completion">
-              <Star className="completion-star" aria-hidden="true" />
-              <h2>Ты позанимался. Здорово!</h2>
-              <p>Пройдено заданий: {count}. Теперь можно отдохнуть.</p>
-              {stage === 'words' && model.lessonLength < settings.length && (
-                <p>
-                  Все доступные слова этой темы пройдены. В следующей теме
-                  появятся новые буквы и слова.
-                </p>
+              {model.skippedCount ? (
+                <>
+                  <RotateCcw size={48} aria-hidden="true" />
+                  <h2>Повторим пропущенное?</h2>
+                  <p>Выполнено {count - model.skippedCount} из {count}. Пропущено {model.skippedCount}.</p>
+                </>
+              ) : (
+                <>
+                  <Star className="completion-star" aria-hidden="true" />
+                  <h2>Ты позанимался. Здорово!</h2>
+                  <p>Выполнено {count} из {count}. Теперь можно отдохнуть.</p>
+                </>
               )}
-              {!settings.autoAdvance && (
-                <div className="auto-offer">
-                  <p>Продолжать автоматически после задания и занятия?</p>
-                  <AutoAdvanceSettings model={model} />
-                </div>
+              {stage === 'words' && !model.family && !model.skippedCount &&
+                mode !== 'fly' && pool.length <= settings.length && settings.unit < levels.length - 1 && (
+                <p>
+                  Дальше будут новые слова.
+                </p>
               )}
             </div>
           ) : (
@@ -303,22 +310,24 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                   sound={settings.sound}
                   speak={speak}
                 />
-                {wordRead &&
-                  showWordPicture &&
-                  (wordIllustrations[target] ? (
-                    <IllustrationGallery
-                      key={`${target}-${index}`}
-                      assetId={wordIllustrations[target]}
-                    />
-                  ) : (
-                    <div
-                      className="word-picture"
-                      role="img"
-                      aria-label={target}
-                    >
-                      {entry?.icon}
-                    </div>
-                  ))}
+                {wordRead && (entry?.icon || wordIllustrations[target]) && (
+                  <div className="word-picture-slot" aria-hidden={!showWordPicture}>
+                    {showWordPicture && (wordIllustrations[target] ? (
+                      <IllustrationGallery
+                        key={`${target}-${index}`}
+                        assetId={wordIllustrations[target]}
+                      />
+                    ) : (
+                      <div
+                        className="word-picture"
+                        role="img"
+                        aria-label={target}
+                      >
+                        {entry?.icon}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <ExerciseMaterial
                   mode={mode}
                   settings={settings}
@@ -423,7 +432,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
               </div>
               {!showBridge && feedback.kind === 'success' && (
                 <div className="success-badge" aria-hidden="true">
-                  <Star /> <span>+1 звезда</span>
+                  <Star /> <span>{model.repeatedSuccess ? 'Получилось ещё раз!' : '+1 звезда'}</span>
                   <Star />
                 </div>
               )}
@@ -509,6 +518,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
           feedback={feedback}
           nextButton={nextButton}
           next={next}
+          continueLabel={model.family ? 'Повторить со слогов' : model.skippedCount ? 'Повторить пропущенное' : undefined}
           nextLabel={model.family && showBridge ? 'Читать слово целиком' : undefined}
           nextDisabled={!!model.family && showBridge && !model.familyAssembled}
           mode={mode}
@@ -537,7 +547,8 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
           onRepeat={model.repeatExercise}
           onOtherCards={otherCards}
           onRest={() => {
-            navigate(stage, mode);
+            if (model.skippedCount || model.family) model.continueLesson();
+            else navigate(stage, mode);
             setRest(true);
           }}
           onContinue={model.continueLesson}

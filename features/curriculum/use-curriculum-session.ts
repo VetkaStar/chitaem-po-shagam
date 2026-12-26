@@ -39,6 +39,9 @@ export function useCurriculumSession(controller: CurriculumController) {
       await action();
       sync();
     } catch (e) {
+      // Some actions acknowledge one screen before opening the next one.
+      // If the latter write fails, render exactly the last committed position.
+      sync();
       setError(
         e instanceof Error && e.message.includes('REVISION_CONFLICT')
           ? 'Сохранение изменилось в другой вкладке. Перечитай его, прежде чем продолжать.'

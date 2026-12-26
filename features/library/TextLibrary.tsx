@@ -1,6 +1,6 @@
 'use client';
 import { useFreeExposure } from '@/features/free-practice/use-free-exposure';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import CompletionCelebration from '@/components/completion-celebration';
 import { Star, SlidersHorizontal } from 'lucide-react';
 import TopicBar from '@/components/topic-bar';
@@ -87,6 +87,7 @@ function TopicTextSession({
   const [round, setRound] = useState({ number: 0, last: '' }),
     [index, setIndex] = useState(0);
   const [completed, setCompleted] = useState<string[]>([]);
+  const roundAwards = useRef(new Set<string>());
   const deck = useMemo(() => {
     const result = shuffled(textsForTopic(kind, model.settings.unit));
     if (result.length > 1 && result[0].id === round.last)
@@ -96,12 +97,24 @@ function TopicTextSession({
   const item = deck[index];
   function next() {
     model.stop();
-    if (index + 1 < deck.length) setIndex((n) => n + 1);
-    else {
-      setCompleted([]);
-      setRound((value) => ({ number: value.number + 1, last: item.id }));
-      setIndex(0);
+    // A pick from the end of the list must not discard unfinished texts.
+    for (let offset = 1; offset < deck.length; offset++) {
+      const nextIndex = (index + offset) % deck.length;
+      if (!completed.includes(deck[nextIndex].id)) {
+        setIndex(nextIndex);
+        return;
+      }
     }
+    if (completed.length < deck.length && deck.length > 1) {
+      // The only unfinished text was explicitly skipped. Revisit another
+      // text without losing this round's results or duplicating a star.
+      setIndex((index + 1) % deck.length);
+      return;
+    }
+    roundAwards.current.clear();
+    setCompleted([]);
+    setRound((value) => ({ number: value.number + 1, last: item.id }));
+    setIndex(0);
   }
   if (!item)
     return (
@@ -116,6 +129,7 @@ function TopicTextSession({
       />
       <TextExercise
         micSession={micSession}
+        roundAwards={roundAwards}
         key={item.id + ':' + round.number}
         textPicker={
           <>
@@ -125,7 +139,8 @@ function TopicTextSession({
                   <button
                     key={t.id}
                     data-text-id={t.id}
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.currentTarget.closest('details')?.removeAttribute('open');
                       model.stop();
                       setIndex(i);
                     }}

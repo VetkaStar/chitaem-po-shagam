@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
-await import('./c01-migration.mjs');
+import { currentCurriculumSha } from './c01-migration.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 const { chromium } = process.env.PLAYWRIGHT_PACKAGE
@@ -87,8 +87,13 @@ try {
     await page.locator('.exercise').waitFor();
     await page.locator('.task-card-actions').waitFor();
     const current = await snapshot(page);
-    assert.equal(current.supply.curriculumSha256, patch.curriculumSha256);
-    if (legacy) assert.deepEqual(await snapshot(page, 'backups', original.storageRevision), original);
+    assert.equal(current.supply.curriculumSha256, currentCurriculumSha);
+    if (legacy) {
+      assert.deepEqual(await snapshot(page, 'backups', original.storageRevision), original);
+      assert.equal(current.profile.activeInstance.contentHash, patch.itemHash);
+      assert.deepEqual(current.profile.activeInstance.answers, original.profile.activeInstance.answers);
+      assert.deepEqual(current.profile.activeInstance.lastPartial.questionResults[0].skillIds, ['text.sequence3']);
+    }
     await page.screenshot({path: path.join(output, `${legacy ? 'legacy' : 'new'}-letters.png`)});
     await page.locator('.app-brand').click();
     await page.getByRole('button', {name: 'Учебные программы', exact: true}).click();

@@ -65,6 +65,12 @@ try {
       () => window.freePracticeHarness.snapshot().ready,
     );
   };
+  async function checkAssembledWord() {
+    const bridge = page.locator('.word-bridge[data-complete="true"]');
+    assert.equal(await bridge.getByRole('heading', { name: 'МУХА', exact: true }).isVisible(), true);
+    assert.equal(await bridge.locator('.bridge-slots').count(), 0);
+    assert.equal(await bridge.getByRole('status').isVisible(), true);
+  }
   await page.goto(address + '/base/__free-preview.html');
   await page.waitForFunction(
     () => window.freePracticeHarness?.snapshot().pending.length >= 2,
@@ -131,10 +137,7 @@ try {
   );
   assert.equal(await page.locator('.word-bridge').isVisible(), false);
   await commit();
-  assert.deepEqual(await page.locator('.bridge-slots span').allTextContents(), [
-    'МУ',
-    'ХА',
-  ]);
+  await checkAssembledWord();
   completed.push(
     'whole bridge word is recorded only when assembled and before reveal',
   );
@@ -158,10 +161,7 @@ try {
       .isVisible(),
     true,
   );
-  assert.deepEqual(await page.locator('.bridge-slots span').allTextContents(), [
-    'МУ',
-    'ХА',
-  ]);
+  await checkAssembledWord();
   completed.push(
     'failed storage stays blocked; retry preserves material and child state',
   );

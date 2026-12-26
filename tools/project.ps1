@@ -12,20 +12,28 @@ switch ($Action) {
  'dev' { Run-Node @('node_modules/vite/bin/vite.js','--config','vite.pages.config.ts','--host','127.0.0.1','--port','3024') }
  'build' { Run-Node @('node_modules/vite/bin/vite.js','build','--config','vite.pages.config.ts') }
  'check' {
-  Run-Node @('tools/verify-curriculum.mjs')
-  Run-Node @('tests/local-profiles.mjs')
-  Run-Node @('tests/trainer-sections.mjs')
-  Run-Node @('tests/answers.mjs')
-  Run-Node @('tests/syllable-parts.mjs')
-  Run-Node @('node_modules/typescript/bin/tsc','--noEmit')
-  foreach ($test in @('regression','practice-flow','text-practice-flow','illustrations','auto-advance','curriculum','curriculum-presentation','curriculum-execution','curriculum-demonstrations','curriculum-onboarding','curriculum-roadmap','curriculum-free-practice','free-audio-flow','curriculum-completeness','curriculum-media','entry08-integration','entry08-media','entry08-personal')) { Run-Node @("tests/$test.mjs") }
-  Run-Node @('node_modules/vite/bin/vite.js','build','--config','vite.pages.config.ts')
+  $pnpm = '.local/pnpm/package/bin/pnpm.cjs'
+  if ($node -ne 'node') { $env:PATH = (Split-Path $node -Parent) + ';' + $env:PATH }
+  foreach ($part in @('test','lint','test:styles','typecheck','build:pages')) {
+   if (Test-Path -LiteralPath $pnpm) { Run-Node @($pnpm,'run',$part) }
+   else {
+    & pnpm run $part
+    if ($LASTEXITCODE) { throw "Check failed: $part" }
+   }
+  }
  }
  'publish' {
-  $key=(Join-Path $projectRoot '.local/publish-auth/topic-key').Replace('\','/')
-  $hosts=(Join-Path $projectRoot '.local/publish-auth/known_hosts').Replace('\','/')
-  $env:GIT_SSH_COMMAND="ssh -i `"$key`" -o IdentitiesOnly=yes -o UserKnownHostsFile=`"$hosts`" -o StrictHostKeyChecking=yes -o BatchMode=yes"
-  git push origin new-design
+  $remote = 'https://github.com/VetkaStar/chitaem-po-shagam.git'
+  $branch = 'refs/heads/new-design'
+  $changes = git status --porcelain
+  if ($LASTEXITCODE -or $changes) { throw 'Commit or set aside local changes before publishing.' }
+  $candidate = git rev-parse --verify HEAD
+  if ($LASTEXITCODE) { throw 'No revision selected.' }
+  git fetch --no-tags $remote $branch
+  if ($LASTEXITCODE) { throw 'Unable to verify the published branch.' }
+  git merge-base --is-ancestor FETCH_HEAD $candidate
+  if ($LASTEXITCODE) { throw 'Review the newer remote commits before publishing.' }
+  git push $remote "${candidate}:$branch"
   if ($LASTEXITCODE) { throw 'Publication failed' }
  }
 }

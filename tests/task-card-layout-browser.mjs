@@ -146,7 +146,12 @@ async function extraCases(h) {
         await p.locator('.task-card-body').evaluate(el=>{el.scrollTop=el.scrollHeight;});
         await capture('scrolled',initial);
         await p.getByLabel('Твоя строка',{exact:true}).fill('ЖЖЖЖЖЖ');
-        await p.getByRole('button',{name:/^Проверить/}).click();await capture('wrong',initial);
+        await p.getByRole('button',{name:/^Проверить/}).click();
+        // The retained previous frame is intentionally inert during the IndexedDB write.
+        // Hit-test the actual wrong-answer state only once its feedback is displayed.
+        await p.locator('.text-exercise .spoken-feedback [role="status"]').waitFor();
+        await p.waitForFunction(()=>!document.querySelector('.library .free-material[aria-busy="true"]'));
+        await capture('wrong',initial);
       }
     }catch(e){c.failures.push(`scenario aborted: ${e.message}`);await p.screenshot({path:path.join(h.output,`${c.name}-aborted.png`)});}
     finally{await p.close();fs.writeFileSync(path.join(h.output,'in-progress.json'),JSON.stringify(h.report,null,2));}
@@ -187,7 +192,8 @@ async function run() {
         await p.getByRole('button',{name:'Подсказка',exact:true}).click(); await ready();
         await capture('read-hint',read,{shot:config.width===1280 && config.look==='plain'});
         await p.getByRole('button',{name:'Скрыть подсказку',exact:true}).click();await ready();
-        await p.evaluate(()=>window.qaLesson.navigate('syllables','type')); await ready();
+        // Use a real deck with a bridge on the second turn (МУ -> МУХА).
+        await p.evaluate(()=>window.qaLesson.navigate('syllables','type',['МА','МУ','СА'])); await ready();
         const type=await capture('type');
         const input=p.getByRole('textbox',{name:'Твой ответ'});
         await input.fill('А');

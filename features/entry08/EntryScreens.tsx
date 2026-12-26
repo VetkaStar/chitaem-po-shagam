@@ -64,6 +64,9 @@ export default function EntryScreens(props: EntryScreensProps) {
     report: 'Начнём отсюда',
   };
   const instructions: Record<string, string> = {
+    role: 'Выбери один вариант. Можно отвечать самостоятельно или вместе со взрослым.',
+    age: 'Выбери свой возраст. Этот вопрос можно пропустить.',
+    questions: 'Выберите один вариант. Если сложно ответить, пропустите вопрос.',
     interests:
       'Нажми на интересные картинки. Можно выбрать несколько. Затем нажми «Дальше». Если не хочешь выбирать, нажми «Пропустить».',
     access: 'Нажми на круг. Если нажимать неудобно, выбери «Нужна помощь».',
@@ -71,10 +74,9 @@ export default function EntryScreens(props: EntryScreensProps) {
     mic_trial: micHelp,
     pause:
       'Всё сохранено. «Продолжить» — вернуться к заданиям. «Начать заниматься» — закончить знакомство и перейти к выбранному началу.',
-    report: report
-      ? `${report.title}. ${report.note}. ${report.nextGoals.join('. ')}. Нажми «Начать занятие».`
-      : '',
+    report: 'Начало подобрано. Нажми «Начать занятие», когда будешь готов.',
   };
+  const extraStrengths = report?.strengths?.filter((text) => !report.note.includes(text)) ?? [];
   return (
     <section
       className="entry08 lesson"
@@ -82,7 +84,7 @@ export default function EntryScreens(props: EntryScreensProps) {
       aria-busy={busy}
     >
       <header className="entry08-header">
-        <p className="eyebrow">Читаем по шагам</p>
+        <p className="eyebrow">Моя дорожка</p>
         <h1>{titles[page]}</h1>
       </header>
       <div className="entry08-card">
@@ -225,14 +227,14 @@ export default function EntryScreens(props: EntryScreensProps) {
           <div className="entry08-report">
             <h2>{report.title}</h2>
             <p>{report.note}</p>
-            {!!report.strengths?.length && (
+            {extraStrengths.length > 0 && (
               <ul>
-                {report.strengths.map((text) => (
+                {extraStrengths.map((text) => (
                   <li key={text}>{text}</li>
                 ))}
               </ul>
             )}
-            <ol>
+            <ol aria-label="Ближайшие цели">
               {report.nextGoals.slice(0, 2).map((text) => (
                 <li key={text}>{text}</li>
               ))}

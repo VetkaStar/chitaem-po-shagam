@@ -4,14 +4,39 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="theme-color" content="#f7f8f2" />
+    <link rel="canonical" href="https://vetka.one/chitaem-po-shagam/" />
     <meta
       name="description"
-      content="Буквы, слоги и слова в своём темпе. Чтение, игры и разминки."
+      content="Бесплатный тренажёр чтения для детей. Учим буквы, соединяем слоги, читаем слова и рассказы в своём темпе. С озвучкой, картинками и подсказками."
     />
-    <title>Читаем по шагам</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:url" content="https://vetka.one/chitaem-po-shagam/" />
+    <meta property="og:title" content="Читаем по шагам" />
+    <meta property="og:description" content="Бесплатные занятия для детей от первых букв до рассказов. Можно тренироваться вместе со взрослым или самостоятельно." />
+    <meta property="og:image" content="https://vetka.one/chitaem-po-shagam/reading-preview.jpg" />
+    <meta property="og:image:alt" content="Лисёнок читает книгу. Читаем по шагам" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Читаем по шагам - бесплатный тренажёр чтения для детей</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="startup" hidden class="portal-panel">
+        <h1>Читаем по шагам</h1>
+        <p role="status">Загружаем тренажёр. Если страница не открывается, проверьте соединение и попробуйте ещё раз.</p>
+        <button type="button" onclick="location.reload()">Обновить страницу</button>
+      </main>
+      <noscript>Чтобы открыть «Читаем по шагам», включите JavaScript в браузере.</noscript>
+    </div>
+    <script>
+      setTimeout(function () {
+        const startup = document.getElementById('startup');
+        if (startup) startup.hidden = false;
+      }, 1200);
+    </script>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

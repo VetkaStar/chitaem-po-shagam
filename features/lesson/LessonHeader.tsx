@@ -7,6 +7,8 @@ export default function LessonHeader({
   onHome,
   onCabinet,
   onMenu,
+  menuOpen = false,
+  onAbout,
   active,
   hasProfile = true,
 }: {
@@ -14,12 +16,14 @@ export default function LessonHeader({
   onHome: () => void;
   onCabinet: () => void;
   onMenu: () => void;
+  menuOpen?: boolean;
+  onAbout?: () => void;
   active?: string;
   hasProfile?: boolean;
 }) {
   const { stop, setParent, stars } = model;
   return (
-    <header className="app-bar">
+    <header className="app-bar" inert={menuOpen}>
       <div className="app-bar-inner">
         <a
           className="app-brand"
@@ -47,17 +51,18 @@ export default function LessonHeader({
               </span>
             </span>
           )}
-          <button
+          {hasProfile ? <button
             aria-label="Мой кабинет"
             className={
               'app-bar-button' + (active === 'cabinet' ? ' selected' : '')
             }
             onClick={onCabinet}
-            disabled={!hasProfile}
           >
             <UserRound size={18} />
             <span>Мой кабинет</span>
-          </button>
+          </button> : (
+            <button type="button" className="header-about" onClick={onAbout}>О проекте</button>
+          )}
           <button
             aria-label="Для взрослого"
             className="app-bar-button"
@@ -69,13 +74,14 @@ export default function LessonHeader({
             <Settings2 size={18} />
             <span>Для взрослого</span>
           </button>
-          <button
+          {hasProfile && <button
             className="app-bar-menu"
             aria-label="Открыть меню"
+            aria-expanded={menuOpen}
             onClick={onMenu}
           >
             <Menu size={20} />
-          </button>
+          </button>}
         </div>
       </div>
     </header>

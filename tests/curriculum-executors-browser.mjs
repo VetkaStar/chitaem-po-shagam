@@ -317,23 +317,51 @@ try {
 
   // Session controls are semantic and deliberately explicit; no controller answer/launch calls substitute for UI.
   async function nextScreen() {
+    await waitSaved();
+    assert.equal(await visible(), null, 'extra Continue must not be required between examples');
     await page.getByRole('button', { name: 'Дальше', exact: true }).click();
   }
-  async function startVisit(budget) {
+  async function startVisit(budget, expectPractice = false) {
     await page
       .getByLabel('Длина занятия', { exact: true })
       .selectOption(String(budget));
     await page
       .getByRole('button', { name: 'Начать занятие', exact: true })
       .click();
+    // The pilot may offer optional practice before the first authored step.
+    // Decline through the same controls as the learner, without consuming a screen.
+    if (expectPractice) {
+      const decline = page.getByRole('button', {
+        name: 'Продолжить обычный маршрут',
+        exact: true,
+      });
+      await decline.waitFor();
+      await waitSaved();
+      const state = await snapshot();
+      const ids = await page.evaluate(
+        () => window.testHarness.controller.programPracticeOffers().map((offer) => offer.id),
+      );
+      assert.equal(ids.length, 3, 'all three P04 branches should be offered at once');
+      assert.equal(
+        await page.locator('.curriculum-session-transition .curriculum-actions button').count(),
+        ids.length,
+      );
+      assert.equal(state.profile.currentVisit.actions, 0);
+      assert.equal(await visible(), null);
+      await decline.click();
+      await waitSaved();
+      assert.equal(await decline.count(), 0, 'one decline must resume the authored episode');
+      assert.deepEqual((await snapshot()).programPracticeDismissed, ids);
+    }
     await page.waitForFunction(() => !!window.testHarness.controller.visible());
     await waitSaved();
   }
   for (const episodeId of ['ep.p1.A01.01', 'ep.p2.W01.01', 'ep.p2.P04.01']) {
     await prepare(episodeId);
-    await startVisit(7);
+    await startVisit(7, episodeId === 'ep.p2.P04.01');
     const episode = c.episodes[episodeId];
     for (const step of episode.steps) {
+      await waitSaved();
       if (!(await visible())) await nextScreen();
       await page.waitForFunction((id) => {
         const p = window.testHarness.controller.snapshot().profile;
@@ -352,6 +380,7 @@ try {
         const p = window.testHarness.controller.snapshot().profile;
         return p.programs[p.currentProgramId].completedSteps.includes(id);
       }, step.id);
+      await waitSaved();
     }
     const state = await snapshot(),
       position = state.profile.programs[episode.programId];
@@ -380,6 +409,7 @@ try {
   await prepare('ep.p1.A01.01');
   await startVisit(3);
   for (const step of c.episodes['ep.p1.A01.01'].steps.slice(0, 3)) {
+    await waitSaved();
     if (!(await visible())) await nextScreen();
     await page.waitForFunction((id) => {
       const p = window.testHarness.controller.snapshot().profile;
@@ -435,6 +465,27 @@ try {
       'budget 3 pauses before fourth screen; reload and explicit new visit resume exact step',
   });
 
+  // A new profile has not confirmed any letters. Keep the next teaching
+  // episode available without quietly granting access to assessments.
+  await prepare('ep.p1.A01.03');
+  await page.getByRole('button', { name: 'Начать занятие', exact: true }).click();
+  await page.getByText('Для взрослого', { exact: true }).click();
+  await waitSaved();
+  const supportStart = await snapshot();
+  assert.equal(supportStart.profile.currentVisit.actions, 0);
+  assert.equal(supportStart.profile.programs.method_syllable_first.episodeIndex, 2);
+  await page.getByRole('button', { name: 'Продолжить без проверки', exact: true }).click();
+  await page.locator('.curriculum-step').waitFor();
+  await reloadExact();
+  const guided = await snapshot();
+  const position = guided.profile.programs.method_syllable_first;
+  assert.equal(position.practiceOnly, true);
+  assert.equal(position.activeInfo.stepId, 'ep.p1.A01.03.s01');
+  assert.equal(guided.profile.currentVisit.actions, 1);
+  assert.deepEqual(guided.profile.confirmedSkills, []);
+  assert.deepEqual(guided.profile.knownLetters, []);
+  completed.push({ scenario: 'companion continues the same episode without granting assessment evidence' });
+
   for (const condition of [
     { name: 'find_part', matches: (item) => item.kind === 'find_part' },
     {
@@ -475,6 +526,8 @@ try {
   const demoTitles = { p1: 'По шагам от слогов', p2: 'От знакомых слов' };
   const demoIds = { p1: 'ep.p1.C01.91', p2: 'ep.p2.P05.91' };
   async function selectDemo(method) {
+    const collapsed = page.locator('.curriculum-companion:not([open]) > summary');
+    if (await collapsed.count()) await collapsed.click();
     await page
       .getByRole('button', {
         name: 'Попробовать: ' + demoTitles[method],
@@ -490,6 +543,7 @@ try {
   async function finishDemo(method) {
     const episode = c.episodes[demoIds[method]];
     for (const [index, step] of episode.steps.entries()) {
+      await waitSaved();
       let state = await snapshot();
       assert.equal(state.demonstrationRuns[method].position, index);
       if (!(await visible())) {
@@ -651,7 +705,7 @@ try {
           .position === position,
       i + 1,
     );
-    await nextScreen();
+    await waitSaved();
     await page.waitForFunction(() => !!window.testHarness.controller.visible());
   }
   const p1Active = (await snapshot()).profile.activeInstance;
@@ -668,7 +722,7 @@ try {
       window.testHarness.controller.snapshot().demonstrationRuns.p2.position ===
       1,
   );
-  await nextScreen();
+  await waitSaved();
   await page.waitForFunction(
     () => !!window.testHarness.controller.snapshot().profile.activeInstance,
   );

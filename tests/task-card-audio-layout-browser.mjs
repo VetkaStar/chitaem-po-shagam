@@ -121,7 +121,8 @@ else {
           await p.getByRole('button',{name:'Подсказка',exact:true}).click();await ready(p);
           await capture('read-hint',read,{audio:true});
           await p.getByRole('button',{name:'Скрыть подсказку',exact:true}).click();await ready(p);
-          await p.evaluate(()=>window.qaLesson.navigate('syllables','type'));await ready(p);
+          // A random second syllable may legitimately have no authored word.
+          await p.evaluate(()=>window.qaLesson.navigate('syllables','type',['МА','МУ','СА']));await ready(p);
           const type=await capture('type',null,{short:true,audio:true});
           const input=p.getByRole('textbox',{name:'Твой ответ'});await input.fill('А');
           await p.getByRole('button',{name:'Подсказка',exact:true}).click();await ready(p);

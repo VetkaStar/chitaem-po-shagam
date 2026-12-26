@@ -82,7 +82,7 @@ export function useEntry08(
     const e = current(),
       p = personal();
     try {
-      if (e)
+      if (e && (e.active?.captureId || e.active?.audio || p?.active?.captureId || p?.active?.audio))
         await save({
           entry: E.cancelCapture(E.cancelAudio(e)),
           ...(p ? { personal: P.cancelPersonalMedia(p) } : {}),
@@ -311,6 +311,8 @@ export function useEntry08(
           });
         if (action === 'personal_next')
           return save({ personal: P.nextPersonal(p, supply.curriculum, { profile: snapshot().profile }) });
+        if (action === 'personal_read_choice')
+          return save({ personal: P.readPersonalChoice(p, supply.curriculum) });
         if (action === 'personal_continue' || action === 'personal_advance')
           return save({
             personal: P.nextPersonal(p, supply.curriculum, {
@@ -319,13 +321,17 @@ export function useEntry08(
               profile: snapshot().profile,
             }),
           });
-        if (action === 'personal_answer')
-          return save({
-            personal: P.answerPersonal(p, supply.curriculum, {
-              ...payload,
-              instanceId: p.active!.instanceId,
-            } as P.PersonalAnswer),
-          });
+        if (action === 'personal_answer') {
+          if (!p.active) return;
+          const answered = P.answerPersonal(p, supply.curriculum, {
+            ...payload, instanceId: p.active.instanceId,
+          } as P.PersonalAnswer);
+          // A model screen has no answer to score. Its single Continue button
+          // commits acknowledgement and the new screen in one transaction.
+          return save({ personal: payload.kind === 'info'
+            ? P.nextPersonal(answered, supply.curriculum, { profile: snapshot().profile })
+            : answered });
+        }
         return;
       }
       if (action === 'mic_start') return startMic();

@@ -20,7 +20,11 @@ try {
     const {loadBundledSupply} = await import(sourceRoot + '/lib/curriculum/bundled.ts');
     const {IndexedDbProgressStore} = await import(sourceRoot + '/lib/progress/indexed-db.ts');
     const {CurriculumController} = await import(sourceRoot + '/features/curriculum/controller.ts');
-    const supply = await loadBundledSupply(), old = supply.previous;
+    const supply = await loadBundledSupply();
+    // The pre-C01 fixture predates both the editorial correction and the pilot.
+    let old = supply.previous;
+    while (old && old.registry.curriculumSha256 !== fixture.supply.curriculumSha256) old = old.previous;
+    if (!old) throw Error('fixture supply missing from migration chain');
     const equal = (a,b,label) => { if(JSON.stringify(a)!==JSON.stringify(b)) throw Error(label); };
     const legacyStorage = {getItem:() => null};
     const oldStore = new IndexedDbProgressStore(old,indexedDB,'c01-upgrade');
@@ -30,6 +34,9 @@ try {
     const two = new IndexedDbProgressStore(supply,indexedDB,'c01-upgrade');
     const [first,second] = await Promise.all([one.read(),two.read()]);
     equal(first,second,'concurrent migration diverged');
+    equal(first.supply.curriculumSha256,supply.registry.curriculumSha256,'did not reach the current supply');
+    equal(first.profile.activeInstance.lastPartial.questionResults[0].skillIds,['text.sequence3'],'C01 correction missing');
+    equal(first.profile.activeInstance.answers,{q1:['o1']},'partial answer lost');
     if(first.storageRevision!==original.storageRevision+1) throw Error('migration must commit once');
     equal(await one.readBackup(original.storageRevision),original,'backup is not original');
     equal(await one.read(),first,'migration repeated');

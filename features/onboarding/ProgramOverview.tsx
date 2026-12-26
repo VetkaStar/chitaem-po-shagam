@@ -22,6 +22,11 @@ export default function ProgramOverview({ controller, supply, onContinue, onPers
       onInterests={(tags) => act(() => controller.updateInterests(tags))}
       onSetup={onPersonal} onExit={onExit} />
     <ProgramPracticeList controller={controller} busy={busy}
-      onSelect={id => act(async () => { await controller.selectProgramPractice(id); onContinue(); })} />
+      onSelect={id => act(async () => {
+        if (state.studyMode !== 'recommended' && state.profile.currentProgramId)
+          await controller.selectProgram(state.profile.currentProgramId);
+        await controller.selectProgramPractice(id);
+        onContinue();
+      })} />
   </>;
 }

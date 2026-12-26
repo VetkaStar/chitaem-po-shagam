@@ -50,6 +50,7 @@ export function useLesson() {
     [ready, setReady] = useState(false),
     [storageWarning, setStorageWarning] = useState('');
   const trainerRewards = useRef(new Set<string>());
+  const canSaveLesson = useRef(false);
   const [familySelection, setFamilySelection] = useState<{
     id: string; unit: number; phase: 'syllables' | 'words';
   } | null>(null);
@@ -124,9 +125,11 @@ export function useLesson() {
     [attemptStatus, setAttemptStatus] = useState('');
   const activitySink = useRef<(phase: 'sound' | 'pause') => void>(() => {});
   const [typo, setTypo] = useState<TypoHint | null>(null);
-  const [deck, setDeck] = useState<string[]>([]),
-    [session, setSession] = useState(0),
-    [scene, setScene] = useState(false);
+  const [session, setSession] = useState({
+    id: 0, recent: [] as string[], previous: '', retry: [] as string[],
+  });
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [scene, setScene] = useState(false);
   const schedule = useRestSchedule(
     ((lessonActive && !done) || externalActivity) &&
       !parent &&
@@ -147,26 +150,33 @@ export function useLesson() {
       : stage === 'words'
         ? wordPool(settings.unit)
         : levels[settings.unit][stage], [stage, settings.unit, family]);
-  const target = (family ? pool[index % pool.length] : deck[index % Math.max(1, deck.length)]) || pool[0],
+  // Select the new deck before rendering. Even an intermediate target would
+  // otherwise be recorded as seen when switching topics or exercises.
+  const deck = useMemo(() => {
+    if (family) return pool;
+    if (session.retry.length) return session.retry;
+    const size = Math.max(24, settings.length);
+    return stage === 'words'
+      ? freshWordDeck(pool, size, session.recent)
+      : makeDeck(pool, size, [session.previous]);
+  }, [family, pool, session, stage, settings.length]);
+  const target = deck[index % deck.length] || pool[0],
     picture =
       stage === 'pictures'
         ? (pictures.find((p) => p.word === target) ?? null)
         : null;
   const lessonLength =
-    family ? pool.length : stage === 'words' && mode !== 'fly'
+    family || session.retry.length ? deck.length : stage === 'words' && mode !== 'fly'
       ? Math.min(settings.length, new Set(pool).size)
       : settings.length;
   const showParts = wantsParts && wordParts(target).length > 1;
-  const resetDeck = useEffectEvent(() => {
-      setDeck((old) =>
-        stage === 'words'
-          ? freshWordDeck(pool, Math.max(24, settings.length), recentWords)
-          : makeDeck(pool, Math.max(24, settings.length), old),
-      );
-  });
-  useEffect(() => {
-    if (ready) resetDeck();
-  }, [ready, stage, mode, settings.unit, settings.length, session]);
+  function startDeck(retry: string[] = []) {
+    const previous = done ? deck[Math.max(0, index - 1)] : target;
+    setSession((prior) => ({ id: prior.id + 1, recent: recentWords, previous, retry }));
+    setSkipped([]);
+    setFlyCards([]);
+    setFlyInputStatus('');
+  }
   useEffect(() => {
     if (ready && lessonActive && !done && stage === 'words' && target)
       setRecentWords((h) =>
@@ -240,14 +250,12 @@ export function useLesson() {
     const keepMic = lessonMic && mode === 'read' && s !== 'pictures';
     setSettings((value) => ({ ...value, unit }));
     navigate(s, stage === 'pictures' && s !== 'pictures' ? 'read' : mode);
-    setDeck([]);
     setLessonMic(keepMic);
   }
-  function navigate(s: Stage, m: Mode = mode) {
+  function navigate(s: Stage, m: Mode = mode, retry: string[] = []) {
     setFamilySelection(null);
     setFamilyAssembled(false);
-    setSession((n) => n + 1);
-    setFlyInputStatus('');
+    startDeck(retry);
     repeatReward.current = false;
     setLessonMic(lessonMic && m === 'read' && s !== 'pictures');
     resetCard();
@@ -262,14 +270,12 @@ export function useLesson() {
   function selectFamily(id: string) {
     const selected = familyForTopic(id, settings.unit);
     navigate('syllables', 'read');
-    setDeck([]);
     if (selected) setFamilySelection({ id, unit: settings.unit, phase: 'syllables' });
   }
   function readFamilyWord() {
     if (!family || stage !== 'syllables' || !familyAssembled || !freeMaterialReady()) return;
     const id = family.id;
     navigate('words', 'read');
-    setDeck([]);
     setFamilySelection({ id, unit: settings.unit, phase: 'words' });
   }
   function completeFamilyAssembly() {
@@ -297,7 +303,7 @@ export function useLesson() {
       ?.enumerateDevices()
       .then((d) => setMicDevices(d.filter((x) => x.kind === 'audioinput')))
       .catch(() => {});
-    restoreLessonProgress({
+    canSaveLesson.current = restoreLessonProgress({
       setTrainerRewards: (ids) => {
         trainerRewards.current = new Set(ids);
       },
@@ -311,7 +317,7 @@ export function useLesson() {
     return () => releaseMedia();
   }, []);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !canSaveLesson.current) return;
     try {
       browserStorage.setItem(
         'reading-steps-v3',
@@ -338,10 +344,6 @@ export function useLesson() {
     document.addEventListener('visibilitychange', hide);
     return () => document.removeEventListener('visibilitychange', hide);
   }, []);
-  useEffect(() => {
-    if (!parent && !paused && !rest && !done && mode !== 'read')
-      input.current?.focus({ preventScroll: true });
-  }, [index, mode, parent, paused, rest, done, stage]);
   function record(result: string, via: string) {
     setHistory((h) =>
       [
@@ -374,6 +376,7 @@ export function useLesson() {
       return;
     }
     awarded.current = true;
+    setHint(false);
     setReadingPart(null);
     setSpeechPreview(0);
     setSpeechProgress(target.length);
@@ -402,11 +405,13 @@ export function useLesson() {
     settings,
     releaseSoon,
     setSpeaking,
-    onExposureError: () =>
+    onExposureError: () => {
+      if (awarded.current) return;
       setFeedback({
         kind: 'uncertain',
         text: 'Не удалось сохранить прослушивание. Нажми кнопку ещё раз.',
-      }),
+      });
+    },
   });
   function wrongResponse(value: string, via: string) {
     if (awarded.current || helpLock.current) return;
@@ -843,7 +848,10 @@ export function useLesson() {
       readFamilyWord();
       return;
     }
-    if (skip && !awarded.current) record('skipped', 'manual');
+    if (skip && !awarded.current && !repeatReward.current) {
+      record('skipped', 'manual');
+      setSkipped((items) => [...items, target]);
+    }
     const nextCount = count + 1;
     repeatReward.current = false;
     resetCard();
@@ -872,7 +880,7 @@ export function useLesson() {
       setFamilySelection(null);
       setFamilyAssembled(false);
       repeatReward.current = false;
-      setSession((n) => n + 1);
+      startDeck();
       resetCard();
       setIndex(0);
       setCount(0);
@@ -915,8 +923,8 @@ export function useLesson() {
                 stage,
                 mode,
                 target,
-                completed: count,
-                total: settings.length,
+                completed: count - skipped.length,
+                total: lessonLength,
                 paused: paused || rest || parent,
                 finished: done,
               };
@@ -927,7 +935,7 @@ export function useLesson() {
       ).catch(() => {});
     } catch {}
     return () => controller.abort();
-  }, [stage, mode, target, count, settings.length, paused, rest, parent, done]);
+  }, [stage, mode, target, count, skipped.length, lessonLength, paused, rest, parent, done]);
   const currentStage = stages.find((s) => s.id === stage)!;
 
   function awardTrainer(instanceId: string) {
@@ -958,6 +966,7 @@ export function useLesson() {
   }
   function continueLesson() {
     if (family) { selectFamily(family.id); return; }
+    if (skipped.length) { navigate(stage, mode, skipped); return; }
     if (
       stage === 'words' &&
       pool.length <= settings.length &&
@@ -993,6 +1002,9 @@ export function useLesson() {
     ready,
     repeatExercise,
     repeatEpoch,
+    sessionId: session.id,
+    skippedCount: skipped.length,
+    repeatedSuccess: repeatReward.current && feedback.kind === 'success',
     lessonLength,
     continueLesson,
     speechPreview,

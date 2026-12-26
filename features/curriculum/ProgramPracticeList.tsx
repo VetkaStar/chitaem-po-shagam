@@ -14,7 +14,7 @@ export function ProgramPracticeList({ controller, busy, onSelect }: {
     {options.some(branch => branch.missing.letters.length || branch.missing.capabilities.length) &&
       <p>Незнакомые буквы и части сначала прочитайте вместе со взрослым. Это подготовка, а не проверка.</p>}
     <div className="curriculum-actions">{options.map(branch => <div key={branch.id}>
-      <button type="button" disabled={busy} onClick={() => onSelect(branch.id)}>
+      <button type="button" disabled={busy || branch.position >= branch.steps.length} onClick={() => onSelect(branch.id)}>
         {branch.label}{branch.position >= branch.steps.length ? ' - пройдено' : branch.position ? ' - продолжить' : ''}
       </button>
     </div>)}</div>

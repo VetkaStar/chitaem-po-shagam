@@ -3,6 +3,7 @@ import type { Presentation } from './presentation.js';
 import type { Outcome } from '../../lib/curriculum/contracts.js';
 import { TaskRenderer } from './TaskRenderer.js';
 import { CurriculumIllustration } from './CurriculumIllustration.js';
+import { Volume2 } from 'lucide-react';
 interface Props {
   view: Presentation;
   controller: CurriculumController;
@@ -12,6 +13,7 @@ interface Props {
   speak: (text: string) => void;
   run: (action: () => Promise<unknown>) => Promise<void>;
   onResult: (outcome: Outcome) => void;
+  onContinue?: (planId: string) => Promise<void>;
 }
 export function CurriculumStep({
   view,
@@ -22,6 +24,7 @@ export function CurriculumStep({
   speak,
   run,
   onResult,
+  onContinue,
 }: Props) {
   const act = (fn: () => Promise<unknown>) => {
     void run(fn).catch(() => undefined);
@@ -30,25 +33,31 @@ export function CurriculumStep({
     <div className="curriculum-instruction">
       {sound && instructionSound && (
         <button
+          className="speak-button"
           disabled={busy}
           aria-label="Послушать инструкцию"
           onClick={() => speak(view.instruction)}
         >
-          Послушать
+          <Volume2 size={18} />
         </button>
       )}
       <p>{view.instruction}</p>
     </div>
   );
-  if (view.kind === 'info')
+  if (view.kind === 'info') {
+    const [whole, ...parts] = view.texts;
+    const separated = whole?.split(/\s*\|\s*/);
+    const repeated = parts.length > 1 && separated?.length === parts.length &&
+      parts.every((part, i) => part === separated[i]);
     return (
-      <article className="curriculum-step">
+      <article className="curriculum-step curriculum-example">
         {instruction}
         <div className="curriculum-material">
-          {view.texts.map((text, i) => (
+          {(repeated ? [whole] : view.texts).map((text, i) => (
             <p key={i}>{text}</p>
           ))}
         </div>
+        <div className="curriculum-actions">
         {sound && (
           <button
             disabled={busy}
@@ -65,12 +74,16 @@ export function CurriculumStep({
         <button
           className="primary"
           disabled={busy}
-          onClick={() => act(() => controller.acknowledge(view.planId))}
+          onClick={() => act(() => onContinue
+            ? onContinue(view.planId)
+            : controller.acknowledge(view.planId))}
         >
           Продолжить
         </button>
+        </div>
       </article>
     );
+  }
   if (
     ![
       'read',
@@ -178,7 +191,7 @@ export function CurriculumStep({
       </div>
       <div className="curriculum-actions">
         {(['uncertain', 'skipped', 'input_error'] as const).map(
-          (disposition, i) => (
+          (disposition, i) => disposition === 'uncertain' && view.taskKind === 'read' ? null : (
             <button
               key={disposition}
               disabled={busy}

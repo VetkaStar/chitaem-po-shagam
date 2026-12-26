@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { BookOpen, Puzzle, Route } from 'lucide-react';
 import { browserStorage } from '../../lib/progress/profile-storage';
 import { loadBundledSupply } from '../../lib/curriculum/bundled.js';
 import type { Supply } from '../../lib/curriculum/types.js';
@@ -26,6 +27,9 @@ export default function CurriculumPortal(props: CurriculumPortalProps) {
   const [screen, setScreen] = useState<'catalog' | 'personal' | 'program' | 'report'>(props.catalog ? 'catalog' : 'personal');
   const [selecting, setSelecting] = useState(false);
   const [selectionError, setSelectionError] = useState('');
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [screen]);
   const [ready, setReady] = useState<Ready | null>(null),
     [error, setError] = useState(false),
     [attempt, setAttempt] = useState(0);
@@ -60,15 +64,16 @@ export default function CurriculumPortal(props: CurriculumPortalProps) {
   }, [attempt]);
   if (ready && screen === 'catalog')
     return (
-      <section className="portal-panel" aria-label="Учебные программы" aria-busy={selecting}>
+      <section className="portal-panel program-catalog" aria-label="Учебные программы" aria-busy={selecting}>
         <p className="eyebrow">УЧЕБНЫЕ ПРОГРАММЫ</p>
         <h1>Выбери свой путь</h1>
-        <p>Личная дорожка подбирает начало по короткому знакомству. Авторские программы можно проходить по порядку. Свободные тренажёры доступны в любой момент.</p>
+        <p>Можно подобрать первое занятие или выбрать программу. Каждый путь сохраняется отдельно.</p>
         <div className="portal-grid">
           <button className="portal-card" disabled={selecting} onClick={() => setScreen('personal')}>
-            <b>Моя дорожка</b><span>Продолжить с сохранённого места или пройти короткое знакомство.</span>
+            <Route size={28} aria-hidden="true" />
+            <b>Моя дорожка</b><span>Пройдём короткое знакомство или продолжим с того места, где остановились.</span>
           </button>
-          {ready.supply.curriculum.programs.map((program) => (
+          {ready.supply.curriculum.programs.map((program, index) => (
             <button className="portal-card" key={program.id} disabled={selecting} onClick={async () => {
               setSelecting(true);
               setSelectionError('');
@@ -78,7 +83,11 @@ export default function CurriculumPortal(props: CurriculumPortalProps) {
               } catch {
                 setSelectionError('Не удалось открыть программу. Попробуй ещё раз.');
               } finally { setSelecting(false); }
-            }}><b>{program.title}</b><span>Открыть программу · своё сохранённое место</span></button>
+            }}>
+              {index === 0 ? <Puzzle size={28} aria-hidden="true" /> : <BookOpen size={28} aria-hidden="true" />}
+              <b>{program.title}</b>
+              <span>{index === 0 ? 'Соединяем буквы в слоги, а затем читаем слово целиком.' : 'Узнаём целое слово и разбираем, из каких частей оно состоит.'}</span>
+            </button>
           ))}
         </div>
         {selectionError && <p role="alert">{selectionError}</p>}
@@ -93,6 +102,7 @@ export default function CurriculumPortal(props: CurriculumPortalProps) {
       onPersonal={() => setScreen('personal')} onExit={() => setScreen('catalog')} />;
   if (ready && screen === 'program')
     return <CurriculumSession controller={ready.controller}
+      allowProgramSelection={false}
       programs={ready.supply.curriculum.programs} sound={props.sound} speak={props.speak}
       onExit={props.onExit} onRoadmap={() => setScreen('catalog')} roadmapLabel="К выбору программы" />;
   if (ready)

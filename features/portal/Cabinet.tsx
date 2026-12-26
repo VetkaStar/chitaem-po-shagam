@@ -1,12 +1,18 @@
-import { Star, Shirt, Cat, UserRound, type LucideIcon } from 'lucide-react';
+import { Star } from 'lucide-react';
 import type { Profile } from './profile';
 import { plural } from '../../lib/plural';
 import { stages, type Entry } from '../lesson/config';
-const upcoming: [LucideIcon, string, string][] = [
-  [UserRound, 'Твой персонаж', 'Выбери героя и придумай ему образ.'],
-  [Shirt, 'Костюмчики', 'Наряды и аксессуары за учебные звёзды.'],
-  [Cat, 'Питомец', 'Маленький друг, который будет рядом.'],
-];
+
+function activityLabel(entry: Entry) {
+  if (entry.result === 'comprehension') return 'Тексты · Ответы на вопросы';
+  if (entry.result === 'text-read') return 'Тексты · Прочитано';
+  if (entry.result === 'text-write') return 'Тексты · Написано';
+  const section = stages.find((stage) => stage.id === entry.stage)?.name ?? 'Занятие';
+  const result = entry.result === 'success' ? 'Выполнено'
+    : entry.result === 'skip' || entry.result === 'skipped' ? 'Пропущено'
+    : entry.result === 'repeat-success' ? 'Повторено' : 'Тренировка';
+  return `${section} · ${result}`;
+}
 export default function Cabinet({
   profile,
   stars,
@@ -25,7 +31,7 @@ export default function Cabinet({
   onLogout?: () => void;
 }) {
   return (
-    <section className="portal-panel">
+    <section className="portal-panel cabinet">
       <p className="eyebrow">МОЙ КАБИНЕТ</p>
       <h1>{profile.name}, это твоё место</h1>
       <p className="star-total">
@@ -40,36 +46,21 @@ export default function Cabinet({
         {onContinue && <button onClick={onContinue}>Открыть свободный тренажёр</button>}
         {onPrograms && <button onClick={onPrograms}>Программы и учебные результаты</button>}
       </div>
-      <p>Последние действия в свободных занятиях. Звёзды показывают выполненные задания, а не подтверждённое освоение навыка.</p>
+      <h2>Последние задания</h2>
       {history.length ? (
         <ol className="activity-history">
           {history.slice(-10).reverse().map((entry, index) => (
             <li key={`${entry.at}:${index}`}>
               <strong>{entry.target}</strong>
-              <span>{stages.find((stage) => stage.id === entry.stage)?.name ?? 'Тексты'} · {entry.result === 'success' ? 'Выполнено' : entry.result === 'skip' ? 'Пропущено' : entry.result === 'repeat-success' ? 'Повторено' : 'Тренировка'}</span>
+              <span>{activityLabel(entry)}</span>
               <time dateTime={entry.at}>{new Date(entry.at).toLocaleDateString('ru-RU')}</time>
             </li>
           ))}
         </ol>
       ) : <p>Здесь появятся действия после первых занятий.</p>}
-      <h2>Скоро: твой маленький мир</h2>
-      <p>
-        За звёзды, которые ты получаешь в занятиях, планируем открывать
-        украшения для твоего мира. Звёзды уже копятся; магазин ещё не открыт.
-      </p>
-      <div className="portal-grid">
-        {upcoming.map(([Icon, title, text]) => (
-          <div className="portal-card" key={title}>
-            <Icon size={32} />
-            <b>{title}</b>
-            <span>{text}</span>
-            <span className="soon">Скоро</span>
-          </div>
-        ))}
-      </div>
       <p className="storage-note">
-        Сейчас это локальный профиль. Синхронизация и перенос прогресса между
-        устройствами появятся позже.
+        Здесь видны последние задания свободной тренировки. Результаты программ
+        хранятся отдельно. Весь прогресс остаётся в этом браузере.
       </p>
     </section>
   );

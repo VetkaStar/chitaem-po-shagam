@@ -16,7 +16,7 @@ try {
   const service = path.join(root, 'features/free-practice/service.ts').replaceAll('\\', '/');
   const html = await server.transformIndexHtml('/__echo.html', `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@fs/${fixture}"></script></body></html>`);
   browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const width = Number(process.env.ECHO_WIDTH || 390), height = width === 390 ? 844 : 720;
+  const width = Number(process.env.ECHO_WIDTH || 390), height = Number(process.env.ECHO_HEIGHT || ({390:844,820:1180,1280:720,2560:1440}[width] || 720));
   const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
   p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(e.message));
@@ -36,17 +36,28 @@ try {
   if (await picker.evaluate(el => el.open)) await picker.locator('summary').click();
   const picture = p.locator('.text-illustration');
   assert.equal(await picture.locator('img').count(), 0, 'picture hidden initially');
+  const output=path.join(root,'.local/echo-illustration'); fs.mkdirSync(output,{recursive:true});
+  const prefix=`${catfish ? 'catfish' : 'echo'}-${width}x${height}`;
+  const layout = () => p.evaluate(() => {
+    const box = selector => {const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height,fontSize:getComputedStyle(e).fontSize}:null};
+    return {card:box('.text-exercise'),reading:box('.text-reading-viewport'),textLine:box('.text-reading-scroll .full-text-line'),actions:box('.task-card-actions'),documentWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth,viewportHeight:innerHeight};
+  });
+  const before=await layout();
+  await p.screenshot({path:path.join(output,`${prefix}-before.png`)});
   await p.evaluate(() => { window.qaPilot.hold = true; window.qaPilot.requested = []; window.qaPilot.committed = []; });
   await picture.locator('summary').click();
   await p.waitForFunction(() => window.qaPilot.requested.some(x => x.promptedTexts?.length));
   assert.equal(await picture.locator('img').count(), 0, 'image hidden before help exposure is saved');
   await p.evaluate(() => window.qaPilot.release()); await ready();
   const img = picture.locator('img'); await img.waitFor({ state: 'visible' });
+  const opened=await layout();
+  await p.screenshot({path:path.join(output,`${prefix}-opened.png`)});
   assert.match(await img.getAttribute('src'), catfish ? /story-catfish\.webp/ : /word-01-main\.webp/);
   assert((await p.evaluate(() => window.qaPilot.committed)).some(x => x.promptedTexts?.some(t => t.toLocaleLowerCase('ru').includes(catfish ? 'сом' : 'мама'))));
   if (!catfish) {
     await picture.getByRole('button', { name: 'Посмотреть другую картинку' }).click();
     assert.match(await img.getAttribute('src'), /word-01-alternate\.webp/);
+    await p.screenshot({path:path.join(output,`${prefix}-alternate.png`)});
   }
   const geometry = await img.evaluate(el => {
     const r=el.getBoundingClientRect(), style=getComputedStyle(el);
@@ -84,7 +95,18 @@ try {
     });
     assert.deepEqual(overlap, [], 'illustration must not overlap text glyphs');
   }
-  await p.evaluate(() => window.qaPilot.durable());
+  const saved=await p.evaluate(() => window.qaPilot.durable());
+  assert(saved?.profile?.exposures?.events?.some(e=>e.promptedTexts?.some(t=>t.toLocaleLowerCase('ru').includes(catfish?'сом':'мама'))),'help exposure remains in IndexedDB');
+  await picture.locator('summary').click(); await ready();
+  assert.equal(await picture.locator('img').count(),0,'closing the picture removes it');
+  const closed=await layout();
+  if (opened.documentWidth>width || before.documentWidth>width || closed.documentWidth>width) {
+    console.log(JSON.stringify({width,before,opened,closed,overflow:await p.evaluate(() => Array.from(document.querySelectorAll('body *')).filter(e=>e.checkVisibility()&&e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>({tag:e.tagName,className:e.className,right:e.getBoundingClientRect().right,text:e.textContent?.trim().slice(0,40)})))}));
+  }
+  assert(opened.documentWidth<=width && before.documentWidth<=width && closed.documentWidth<=width,'no horizontal page overflow');
+  assert(Math.abs(before.card.y-opened.card.y)<1 && Math.abs(before.card.height-opened.card.height)<1,'card position and size stay stable on opening');
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ status:'PASS', width, geometry, exposure:'saved before image', variants:catfish ? 1 : 2 }));
+  const report={status:'PASS',width,height,geometry,before,opened,closed,exposure:'saved before image and persisted',variants:catfish ? 1 : 2,pageErrors:errors};
+  fs.writeFileSync(path.join(output,`${prefix}-report.json`),JSON.stringify(report,null,2));
+  console.log(JSON.stringify(report));
 } finally { await browser?.close(); await server.close(); }

@@ -13,6 +13,7 @@ import {
 import ExerciseHeader from '@/components/exercise-header';
 import PracticeMenu from '@/components/practice-menu';
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import AutoAdvanceSettings from '@/components/auto-advance-settings';
 import AutoAdvance from '@/components/auto-advance';
 import {
@@ -49,6 +50,7 @@ import AnswerSettings from '../answers/AnswerSettings';
 type Mode = 'read' | 'questions' | 'write';
 export default function TextExercise({
   micSession,
+  roundAwards,
   textPicker,
   item,
   model,
@@ -60,6 +62,7 @@ export default function TextExercise({
   completedTasks = 0,
 }: {
   micSession?: { current: boolean };
+  roundAwards?: { current: Set<string> };
   textPicker?: ReactNode;
   item: ReadingText;
   model: LessonModel;
@@ -124,7 +127,8 @@ export default function TextExercise({
   const [selectionEpoch, setSelectionEpoch] = useState(0);
   const [hint, setHint] =
     useState<ReturnType<typeof checkTextWriting>['hint']>();
-  const awarded = useRef(new Set<string>()),
+  const localAwards = useRef(new Set<string>()),
+    awarded = roundAwards ?? localAwards,
     nextButton = useRef<HTMLButtonElement>(null),
     input = useRef<HTMLTextAreaElement>(null);
   const [pictureOpen, setPictureOpen] = useState(false);
@@ -172,9 +176,10 @@ export default function TextExercise({
     setDone(true);
     onComplete?.();
     setMessage('Молодец! Задание выполнено.');
-    if (!awarded.current.has(mode)) {
-      awarded.current.add(mode);
-      model.awardReadingText(item.id + ':' + mode, item.title, mode);
+    const receipt = item.id + ':' + mode;
+    if (!awarded.current.has(receipt)) {
+      awarded.current.add(receipt);
+      model.awardReadingText(receipt, item.title, mode);
     }
   }
   const showQuestion = mode === 'questions' || question;
@@ -300,6 +305,7 @@ export default function TextExercise({
   useEffect(() => {
     if (
       !ready ||
+      !allMaterialReady ||
       model.settings.textFlow !== 'auto' ||
       mode !== 'read' ||
       !accepted ||
@@ -315,19 +321,27 @@ export default function TextExercise({
     let timer: ReturnType<typeof setTimeout>;
     const arm = () => {
       clearTimeout(timer);
-      if (!document.hidden)
+      if (!document.hidden && document.hasFocus())
         timer = setTimeout(() => {
-          if (!document.hidden) advance();
+          if (!document.hidden && document.hasFocus()) {
+            if (document.querySelector('.practice-menu[open]')) arm();
+            else advance();
+          }
         }, 600);
     };
     arm();
     document.addEventListener('visibilitychange', arm);
+    window.addEventListener('focus', arm);
+    window.addEventListener('blur', arm);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', arm);
+      window.removeEventListener('focus', arm);
+      window.removeEventListener('blur', arm);
     };
   }, [
     ready,
+    allMaterialReady,
     accepted,
     done,
     question,
@@ -388,14 +402,14 @@ export default function TextExercise({
     setHint(undefined);
     setMessage('Попробуем это задание ещё раз.');
   }
+  const nextLine = mode === 'read'
+    ? item.lines.findIndex((_, i) => !readLines.includes(i))
+    : line + 1;
+  const hasNextLine = nextLine >= 0 && nextLine < item.lines.length;
   function next() {
     if (preparationOpen || !accepted || !freeMaterialReady()) return;
-    const unreadLine =
-      mode === 'read'
-        ? item.lines.findIndex((_, i) => !readLines.includes(i))
-        : line + 1;
-    if (mode === 'read' ? unreadLine >= 0 : line + 1 < item.lines.length) {
-      setLine(mode === 'read' ? unreadLine : line + 1);
+    if (hasNextLine) {
+      setLine(nextLine);
       setReadStart(0);
       covered.current.clear();
       setSelectionEpoch((n) => n + 1);
@@ -652,7 +666,30 @@ export default function TextExercise({
                         setPictureOpen(event.currentTarget.open)
                       }
                     >
-                      <summary>Показать картинку к тексту</summary>
+                      <summary
+                        onClick={(event) => {
+                          if (
+                            !model.settings.motion ||
+                            !window.matchMedia('(max-width: 899px)').matches ||
+                            window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+                            !document.startViewTransition
+                          ) return;
+                          event.preventDefault();
+                          const surface = event.currentTarget.closest('.text-exercise')
+                            ?.querySelector<HTMLElement>('.text-reading-scroll');
+                          if (!surface) { setPictureOpen(!pictureOpen); return; }
+                          surface.dataset.textPictureTransition = 'true';
+                          document.documentElement.dataset.textPictureTransition = 'true';
+                          const transition = document.startViewTransition(() => {
+                            flushSync(() => setPictureOpen(!pictureOpen));
+                          });
+                          const cleanup = () => {
+                            delete surface.dataset.textPictureTransition;
+                            delete document.documentElement.dataset.textPictureTransition;
+                          };
+                          void transition.finished.then(cleanup, cleanup);
+                        }}
+                      >Показать картинку к тексту</summary>
                       {pictureOpen && (
                         <RetainedTextFrame
                           key={`${item.id}:${line}`}
@@ -992,7 +1029,7 @@ export default function TextExercise({
                             }}
                             onClick={next}
                           >
-                            {line + 1 < item.lines.length
+                            {hasNextLine
                               ? 'Следующая строка →'
                               : mode === 'read' && ask
                                 ? 'Ответить на вопрос →'
@@ -1007,6 +1044,7 @@ export default function TextExercise({
                               }
                               seconds={model.settings.autoAdvanceSeconds}
                               blocked={
+                                !allMaterialReady ||
                                 preparationOpen ||
                                 model.parent ||
                                 model.paused ||
@@ -1044,23 +1082,17 @@ export default function TextExercise({
                     <p role="status">{message}</p>
                   </div>
                 )}
-              {done &&
-                completedTasks >= taskTotal &&
-                !model.settings.autoAdvance && (
-                  <div className="auto-offer">
-                    <p>Продолжать автоматически?</p>
-                    <AutoAdvanceSettings model={model} />
-                  </div>
-                )}
             </TaskCardBody>
             <div className="exercise-footer task-card-actions">
               <button className="text-button" onClick={repeatExercise}>
                 <RotateCcw size={16} />
                 Повторить задание
               </button>
-              <button className="text-button" onClick={onBack}>
-                Пропустить →
-              </button>
+              {!done && (
+                <button className="text-button" onClick={onBack}>
+                  Пропустить →
+                </button>
+              )}
               {done && (
                 <button
                   className="primary task-card-primary"
@@ -1073,6 +1105,7 @@ export default function TextExercise({
                     seconds={model.settings.autoAdvanceSeconds}
                     blocked={
                       !ready ||
+                      !allMaterialReady ||
                       model.parent ||
                       model.paused ||
                       model.rest ||

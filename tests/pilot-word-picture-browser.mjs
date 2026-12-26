@@ -56,6 +56,10 @@ try {
       await page.getByRole('button', { name: /^Читать слово целиком/ }).click();
       await ready();
       assert.equal(await page.evaluate(() => window.qaPilot.model.target), parts.join(''));
+      const before = await page.locator('.task-card .task-card-material > .reading').evaluate(el => {
+        const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,fontSize:getComputedStyle(el).fontSize};
+      });
+      await page.screenshot({ path: path.join(output, `word-card-${id}-${viewport.width}-before.png`) });
       await page.getByRole('button', { name: 'Показать картинку', exact: true }).click();
       await ready();
       await page.waitForFunction(() => { const img = document.querySelector('.task-card .illustration-gallery img'); return img?.complete && img.naturalWidth > 0; });
@@ -83,7 +87,7 @@ try {
           reading: rb ? { left: rb.left, right: rb.right, top: rb.top, bottom: rb.bottom, height: rb.height, visibleHeight: Math.max(0, Math.min(rb.bottom, body.bottom) - Math.max(rb.top, body.top)), gridColumn: rs.gridColumn, gridRow: rs.gridRow, fontSize: rs.fontSize } : null,
           actions: { top: actions.top, bottom: actions.bottom }, viewport: [innerWidth, innerHeight], documentWidth: document.documentElement.scrollWidth };
       });
-      report.cases.push({ viewport, id, geometry });
+      report.cases.push({ viewport, id, before, geometry });
       if (quickPhone) {
         const button = await page.getByRole('button', { name: 'Помоги прочитать по слогам', exact: true }).evaluate((el) => {
           const box = el.getBoundingClientRect(), parent = el.closest('.material-tools').getBoundingClientRect();

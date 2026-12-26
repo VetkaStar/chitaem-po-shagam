@@ -678,3 +678,15 @@ assert.equal(selectNarratorVoice(narrators, 'male'), narrators[2]);
 assert.equal(selectNarratorVoice(narrators, 'female'), narrators[1]);
 assert.equal(selectNarratorVoice([narrators[1]], 'male'), narrators[1]);
 assert.equal(selectNarratorVoice([], 'female'), undefined);
+
+// Keep the public entry and its sharing assets deployable under the Pages subdirectory.
+const entryHtml = fs.readFileSync(path.join(root, 'static-entry/index.html'), 'utf8');
+const sharingImage = new URL(entryHtml.match(/property="og:image" content="([^"]+)"/)[1]);
+const canonical = new URL(entryHtml.match(/rel="canonical" href="([^"]+)"/)[1]);
+assert.equal(sharingImage.origin, canonical.origin);
+assert.equal(path.posix.dirname(sharingImage.pathname) + '/', canonical.pathname);
+for (const asset of [path.posix.basename(sharingImage.pathname), 'reading-fox.webp', 'favicon.svg']) {
+  assert(fs.statSync(path.join(root, 'public', asset)).size > 0, asset);
+}
+assert.match(entryHtml, /<noscript>/);
+console.log('PASS published entry, sharing card and local illustration');

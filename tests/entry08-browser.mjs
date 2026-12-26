@@ -136,7 +136,13 @@ try {
       continue;
     }
     if (run.active?.phase === 'info') {
+      assert.equal(await page.getByRole('button', { name: 'Подсказка', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Пропустить', exact: true }).count(), 0);
       await click('Продолжить');
+      const after = (await snap()).profile.personalPath08[state.profile.entry08.id];
+      assert.equal(after.cursor.stepIndex, run.cursor.stepIndex + 1);
+      assert.equal(after.observations.length, run.observations.length);
+      assert.equal(await page.locator('.entry08-error').count(), 0);
       continue;
     }
     if (run.active?.phase === 'feedback') {

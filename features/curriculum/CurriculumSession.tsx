@@ -58,7 +58,13 @@ export default function CurriculumSession({
     : null;
   const demoComplete = controller.demonstrationComplete();
   const practice = controller.currentProgramPractice();
-  const offer = status === 'program_practice_offer' ? controller.programPracticeOffer() : undefined;
+  const offers = status === 'program_practice_offer' ? controller.programPracticeOffers() : [];
+  const guided = state.studyMode === 'recommended' && state.profile.currentProgramId &&
+    state.profile.programs[state.profile.currentProgramId]?.practiceOnly;
+  const needsSupport = ['capability_support_needed', 'needs_new_probe', 'missing_skill'].includes(status);
+  const title = !allowProgramSelection && state.profile.currentProgramId
+    ? programs.find(program => program.id === state.profile.currentProgramId)?.title
+    : undefined;
   return (
     <section
       className="curriculum-session"
@@ -78,7 +84,7 @@ export default function CurriculumSession({
         >
           Все тренажёры
         </button>
-        <h1>Учебная программа</h1>
+        <h1>{title || 'Учебная программа'}</h1>
         {onRoadmap && (
           <button type="button" disabled={busy} onClick={onRoadmap}>
             {roadmapLabel}
@@ -131,6 +137,7 @@ export default function CurriculumSession({
         {visit
           ? 'Экраны занятия: ' + visit.actions + ' из ' + visit.budget
           : 'Занятие ещё не начато'}
+        {guided && <p>Тренировка без проверки навыков</p>}
       </div>
       <DemoControls
         method={demoMethod}
@@ -205,20 +212,33 @@ export default function CurriculumSession({
           instructionSound={instructionSound}
           speak={speak}
           run={run}
+          onContinue={async planId => {
+            const saved = await controller.acknowledge(planId);
+            const id = saved.profile.currentProgramId;
+            const endedEpisode = id && saved.studyMode === 'recommended' &&
+              saved.profile.programs[id].episodeIndex > state.profile.programs[id].episodeIndex;
+            setFeedback(endedEpisode ? 'Все задания этого блока пройдены.' : '');
+            if (!endedEpisode && visit && visit.actions < visit.budget && !controller.demonstrationComplete())
+              await next();
+          }}
           onResult={(outcome) => setFeedback(outcomes[outcome])}
         />
       )}
       {!view && visit && (
         <div className="curriculum-session-transition">
           {feedback && <p role="status">{feedback}</p>}
-          {offer ? (
+          {offers.length ? (
             <div>
-              <p>{offer.blockId.startsWith('story-') ? 'Здесь можно потренироваться читать короткий текст.' : 'Здесь можно потренироваться читать слово по выбранному методу.'}</p>
+              <p>Хочешь немного потренироваться перед следующим шагом?</p>
+              <div className="curriculum-actions">
+              {offers.map(offer => <button key={offer.id} type="button" disabled={busy} onClick={() => act(async () => {
+                await controller.selectProgramPractice(offer.id, true);
+                setFeedback(''); setStatus('');
+                if (!controller.visible()) await next();
+              })}>{offer.label}{offer.position ? ' - продолжить' : ''}</button>)}
+              </div>
               <button type="button" disabled={busy} onClick={() => act(async () => {
-                await controller.selectProgramPractice(offer.id); setFeedback(''); setStatus(''); await next();
-              })}>Попробовать практику</button>
-              <button type="button" disabled={busy} onClick={() => act(async () => {
-                await controller.dismissProgramPractice(offer.id); setStatus(''); await next();
+                await controller.dismissProgramPractice(offers[0].id); setFeedback(''); setStatus(''); await next();
               })}>Продолжить обычный маршрут</button>
             </div>
           ) : demoComplete ? (
@@ -226,17 +246,36 @@ export default function CurriculumSession({
               Демонстрация завершена. Можно попробовать другой способ или
               выбрать программу.
             </p>
-          ) : status === 'pause' || visit.actions >= visit.budget ? (
+          ) : needsSupport ? (
+            <div>
+              <p role="status">{status === 'needs_new_probe'
+                ? 'Для проверки нужны новые примеры. Все доступные примеры уже встречались.'
+                : status === 'missing_skill'
+                  ? 'Для проверки нужно сначала подтвердить предыдущий навык.'
+                  : 'Для проверки пока не подтверждены нужные буквы или способы чтения.'}</p>
+              <details className="adult-check">
+                <summary>Для взрослого</summary>
+                <p>Можно пройти оставшиеся задания этой программы по порядку вместе с ребёнком. Новые навыки в этом режиме не засчитываются.</p>
+                <button type="button" disabled={busy} onClick={() => act(async () => {
+                  await controller.continueGuidedPractice('companion');
+                  setFeedback(''); setStatus(''); await next();
+                })}>Продолжить без проверки</button>
+              </details>
+              <button type="button" disabled={busy} onClick={onExit}>К тренажёрам</button>
+            </div>
+          ) : status === 'pause' || status === 'await_retention' || visit.actions >= visit.budget ? (
             <>
               <p>
-                На сегодня достаточно. Можно отдохнуть и начать новое занятие
-                позже.
+                {status === 'await_retention'
+                  ? 'Основные задания пройдены. В следующих занятиях вернёмся к повторению.'
+                  : 'Можно отдохнуть. Следующее занятие начнётся с сохранённого места.'}
               </p>
               <button
                 disabled={busy}
                 onClick={() =>
                   act(async () => {
                     await controller.endVisit();
+                    setFeedback('');
                     setStatus('');
                   })
                 }
@@ -248,6 +287,8 @@ export default function CurriculumSession({
             <p role="status">
               {status === 'demonstration_complete'
                 ? 'Знакомство с методом завершено. Можно отметить своё впечатление или попробовать другой способ.'
+                : status === 'practice_path_finished_unassessed'
+                  ? 'Все учебные шаги пройдены. Можно выбрать другую программу или вернуться к тренажёрам.'
                 : status === 'route_complete'
                   ? 'Программа завершена.'
                   : status === 'custom_complete'
@@ -258,7 +299,7 @@ export default function CurriculumSession({
             <button
               className="primary"
               disabled={busy}
-              onClick={() => act(next)}
+              onClick={() => act(async () => { setFeedback(''); await next(); })}
             >
               Дальше
             </button>

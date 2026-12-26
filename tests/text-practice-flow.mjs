@@ -460,6 +460,47 @@ console.log(
   'PASS topic session: next text stays in topic, cycles without returning to selection or immediate repeat',
 );
 
+function currentText() {
+  return nodes(result).find((n) => n.props?.item && n.props?.onNext).props;
+}
+const choices = nodes(currentText().textPicker).filter((n) => n.props?.['data-text-id']);
+assert(choices.length > 1);
+const pickLast = () => {
+  choices.at(-1).props.onClick({ currentTarget: { closest() { return null; } } });
+  flush();
+};
+pickLast();
+const lastId = currentText().item.id;
+currentText().onComplete();
+flush();
+currentText().onNext();
+flush();
+assert.equal(currentText().completedTasks, 1, 'the last catalogue item is not the end of a partial round');
+assert.equal(currentText().item.id, choices[0].props['data-text-id']);
+const unfinished = [];
+for (let remaining = choices.length - 1; remaining > 0; remaining--) {
+  const task = currentText();
+  assert.notEqual(task.item.id, lastId);
+  assert(!unfinished.includes(task.item.id));
+  unfinished.push(task.item.id);
+  task.onComplete();
+  flush();
+  currentText().onNext();
+  flush();
+}
+assert.equal(currentText().completedTasks, 0, 'only a fully completed round resets progress');
+const roundAwards = { current: new Set() };
+const priorAwards = awards.length;
+for (let visit = 0; visit < 2; visit++) {
+  mount(() => Exercise({ item, model, roundAwards, onBack() {} }));
+  click('Отвечаю');
+  click('Спит');
+  assert(!text(result).includes('Пропустить →'));
+}
+assert.equal(awards.length, priorAwards + 1, 'reselecting a text does not duplicate its star');
+click('Читаю');
+console.log('PASS manual text selection preserves the round and awards each completed mode once');
+
 mount(() => Exercise({ item, model, onBack() {} }));
 click('Строка 2');
 click('Строка прочитана верно');
@@ -471,6 +512,7 @@ const continueButton = nodes(result).find(
     !text(n).includes('микрофоном'),
 );
 assert(continueButton, 'A primary continuation action must remain available');
+assert.equal(text(continueButton).trim(), 'Следующая строка →', 'do not promise to finish with unread lines');
 continueButton.props.onClick();
 flush();
 assert(text(result).includes('Строка 1 из 2'));

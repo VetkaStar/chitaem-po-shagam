@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+const root = process.cwd(), out = path.join(root, '.local/word-picture-stability');
+fs.mkdirSync(out, { recursive: true });
+const { chromium } = process.env.PLAYWRIGHT_PACKAGE ? await import(pathToFileURL(path.join(process.env.PLAYWRIGHT_PACKAGE, 'index.mjs'))) : createRequire(import.meta.url)('playwright');
+const server = await createServer({ configFile: path.join(root, 'vite.pages.config.ts'), server: { host: '127.0.0.1', port: 0, hmr: false, forwardConsole: false }, logLevel: 'error' });
+await server.listen();
+const fixture = path.join(root, 'tests/fixtures/word-picture-stability.tsx').replaceAll('\\', '/');
+const html = await server.transformIndexHtml('/__stability.html', `<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@fs/${fixture}"></script></body></html>`);
+const url = `http://127.0.0.1:${server.httpServer.address().port}/__stability.html`;
+const sizes = [{ width: 2560, height: 1440 }, { width: 1280, height: 720 }, { width: 820, height: 1180 }, { width: 390, height: 844 }];
+const words = ['МАМА', 'БАБОЧКА', 'ВЕЛОСИПЕД'];
+const report = { cases: [], errors: [] };
+let browser;
+try {
+  browser = await chromium.launch({ headless: true, channel: 'msedge' });
+  for (const viewport of sizes) for (const word of words) {
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    page.on('pageerror', e => report.errors.push(e.message));
+    await page.route('**/__stability.html*', route => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.addInitScript(() => localStorage.setItem('reading-steps-v3', JSON.stringify({ settings: { styleChosen: true, unit: 12, curriculumVersion: 2, sound: false, autoSpeech: false, motion: false, autoAdvance: false, breakEvery: 0, layout: 'order', look: 'plain', interfaceScale: 100 }, stars: 0, history: [] })));
+    await page.goto(`${url}?word=${encodeURIComponent(word)}`);
+    await page.getByRole('button', { name: 'Показать картинку', exact: true }).waitFor();
+    const slot = page.locator('.word-picture-slot');
+    const geometry = () => page.evaluate(() => Object.fromEntries(['.task-card', '.task-card-header', '.task-card-actions', '.task-card-material > .reading', '.word-picture-slot'].map(selector => {
+      const el = document.querySelector(selector); const r = el?.getBoundingClientRect();
+      return [selector, r && { x: r.x, y: r.y, width: r.width, height: r.height }];
+    })));
+    const before = await geometry();
+    await page.screenshot({ path: path.join(out, `${word}-${viewport.width}-before.png`) });
+    await page.getByRole('button', { name: 'Показать картинку', exact: true }).click();
+    await page.waitForSelector('.word-picture-slot > *');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const after = await geometry();
+    for (const selector of ['.task-card', '.task-card-actions', '.task-card-material > .reading', '.word-picture-slot']) {
+      for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(before[selector][key] - after[selector][key]) < 1, `${word}/${viewport.width}: ${selector} ${key}`);
+    }
+    const info = await slot.evaluate(el => {
+      const shown = el.firstElementChild, rect = shown.getBoundingClientRect(), reading = document.querySelector('.task-card-material > .reading'), inner = reading.querySelector('.reading-guide') || reading;
+      const r = reading.getBoundingClientRect(), i = inner.getBoundingClientRect();
+      return { type: shown.className, animation: getComputedStyle(shown).animationName, rect: { x: rect.x, right: rect.right, y: rect.y, bottom: rect.bottom }, reading: { x: r.x, right: r.right, innerX: i.x, innerRight: i.right }, documentWidth: document.documentElement.scrollWidth };
+    });
+    assert.equal(info.animation, 'none');
+    assert.ok(info.documentWidth <= viewport.width + 1);
+    assert.ok(info.reading.innerX >= info.reading.x - 1 && info.reading.innerRight <= info.reading.right + 1, `${word}/${viewport.width}: word overflows`);
+    if (viewport.width === 2560 && word === 'БАБОЧКА') assert.ok(info.rect.bottom - info.rect.y >= 120, 'emoji must be large');
+    await page.screenshot({ path: path.join(out, `${word}-${viewport.width}-after.png`) });
+    await page.getByRole('button', { name: 'Скрыть картинку', exact: true }).click();
+    const closed = await geometry();
+    assert.deepEqual(closed['.word-picture-slot'], before['.word-picture-slot']);
+    report.cases.push({ viewport, word, before, after, info });
+    await page.close();
+  }
+  assert.deepEqual(report.errors, []);
+  console.log(`PASS: ${report.cases.length} word-picture cases`);
+} catch (error) { report.errors.push(error.stack); console.error(error); process.exitCode = 1; }
+finally { fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); await browser?.close(); await server.close(); }

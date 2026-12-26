@@ -250,7 +250,7 @@ try {
   await page.getByText('Попробуем ещё раз.', { exact: true }).waitFor();
   assert.deepEqual(await frame(), startFrame);
   assert.deepEqual(await primary(), startPrimary);
-  await page.evaluate(() => window.cardLesson.navigate('syllables', 'type'));
+  await page.evaluate(() => window.cardLesson.navigate('syllables', 'type', ['МА', 'МУ', 'СА']));
   async function answer() {
     await page.waitForFunction(
       () => !document.querySelector('input[aria-label="Твой ответ"]')?.disabled,

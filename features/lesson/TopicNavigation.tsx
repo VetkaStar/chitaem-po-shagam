@@ -13,6 +13,7 @@ export default function TopicNavigation({
     | 'settings'
     | 'changeTopic'
     | 'done'
+    | 'skippedCount'
     | 'speak'
     | 'speaking'
     | 'update'
@@ -42,7 +43,7 @@ export default function TopicNavigation({
       nextTitle={stage === 'pictures' ? 'Новые картинки' : 'Следующая тема'}
       nextShort={stage === 'pictures' ? 'Новые' : 'Следующая'}
       nextLabel={stage === 'pictures' ? 'Ещё одно занятие' : next.label}
-      done={done}
+      done={done && !model.skippedCount}
       speaking={speaking}
       onPrevious={
         stage !== 'pictures' && settings.unit > 0

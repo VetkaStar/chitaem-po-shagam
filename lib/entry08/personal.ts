@@ -73,6 +73,7 @@ export interface PersonalRun {
     captureId: string | null;
     pendingUnit: boolean;
     hintShown: boolean;
+    choiceReading?: boolean;
     speechIssue?: PersonalSpeechIssue | null;
     audio: { id: string; scope: 'instruction' | 'target' | 'option' } | null;
   } | null;
@@ -125,6 +126,8 @@ export interface PersonalView {
   hint: string | null;
   audioAvailable: boolean;
   canContinue: boolean;
+  canReadChoice?: boolean;
+  canRequestHint?: boolean;
   result: PersonalObservation['result'] | null;
   assisted: boolean;
   questionIndex: number;
@@ -322,6 +325,34 @@ function proposed(run: PersonalRun, c: PersonalCurriculum) {
   return enough && next && c.nodes[next] ? next : null;
 }
 
+// Some levels consist only of meaning questions. A correct selection is not a
+// reading observation. Offer a separate reading of the same approved material.
+function canReadChoice(run: PersonalRun, c: PersonalCurriculum) {
+  const { task, episode } = source(run, c);
+  const node = c.nodes[run.cursor.nodeId];
+  return !!(run.active?.phase === 'feedback' && run.active.result === 'correct' &&
+    !run.active.choiceReading && task?.kind === 'choice' && task.allowedModes.includes('read') &&
+    c.nodes[node.defaultNext] &&
+    episode.steps.every(step => !step.itemId || c.items[step.itemId]?.kind === 'choice'));
+}
+
+export function readPersonalChoice(previous: PersonalRun, c: PersonalCurriculum): PersonalRun {
+  if (previous.paused || !canReadChoice(previous, c)) return previous;
+  const run = clone(previous);
+  const a = run.active!;
+  // Keep the result of the choice. This reading has its own identity and budget.
+  const takeBreak = run.visit.used >= run.visit.budget || a.assisted ||
+    run.promptedTargets.includes(normalized(target(c.items[a.taskId!])));
+  run.active = {
+    ...a, instanceId: `${run.entryId}:personal:${++run.serial}`,
+    phase: 'read', choiceReading: true, result: null, reading: null, assisted: false,
+    hintShown: false, speechIssue: null, captureId: null, audio: null, pendingUnit: takeBreak,
+  };
+  if (takeBreak) run.paused = true;
+  else run.visit.used++;
+  return touched(run);
+}
+
 export type PersonalReadiness = Pick<Profile,
   'knownLetters' | 'availableCapabilities' | 'confirmedSkills' | 'skillBasis'> & {
     entry08?: EntryState;
@@ -412,6 +443,8 @@ export function nextPersonal(
     run.visit.used++;
     return touched(run);
   }
+  const heardContext = run.active?.played && source(run, c).step?.action === 'listen_context'
+    ? run.active.taskId : null;
   if (run.active) {
     if (run.active.phase !== 'feedback') return run;
     run.completedSteps.push(run.active.stepId);
@@ -454,17 +487,21 @@ export function nextPersonal(
     return touched(run);
   }
   if (step.itemId && !task) throw new Error('PERSONAL_TASK_MISSING');
-  const cost = task ? taskCost(task) : 0;
+  // A passage preview and a listening example can reference an item, but
+  // neither is a second copy of the scored task that follows it.
+  const preview = step.action === 'read_whole' || step.action === 'listen_context';
+  const cost = task && !preview ? taskCost(task) : 0;
   if (run.visit.used + cost > run.visit.budget) {
     run.paused = true;
     return touched(run);
   }
   run.visit.used += cost;
   const instanceId = `${run.entryId}:personal:${++run.serial}`;
-  const phase = !task
+  const played = !!task && task.id === heardContext;
+  const phase = !task || preview
     ? 'info'
-    : step.mode === 'listen' && questionTask(task)
-      ? 'listen'
+    : step.mode === 'listen'
+      ? played ? 'question' : 'listen'
       : task.kind === 'read' || questionTask(task)
         ? 'read'
         : task.kind === 'choice'
@@ -478,7 +515,7 @@ export function nextPersonal(
     taskId: task?.id ?? null,
     phase,
     assisted,
-    played: false,
+    played,
     reading: null,
     questionIndex: 0,
     meaningCorrect: true,
@@ -504,6 +541,14 @@ const INFO_INSTRUCTIONS: Record<string, string> = {
   meaning_anchor: 'Послушай, что означает слово.',
   show_whole: 'Посмотри на слово.',
   fade_support: 'Теперь попробуй без подсказки.',
+  listen_context: 'Послушай пример. Потом ответь на вопрос.',
+  read_whole: 'Познакомься с рассказом. Затем прочитай его самостоятельно.',
+  show_letter_contrast: 'Сравни буквы. Чем они отличаются?',
+  show_comparison: 'Сравни две записи. Что изменилось?',
+  explain_target: 'Посмотри на запись. Дальше будет вопрос.',
+  model_phrase: 'Прочитай вместе со взрослым или послушай пример.',
+  whole_message: 'Прочитай сообщение целиком.',
+  show_whole_to_parts: 'Посмотри, из каких частей состоит слово.',
 };
 const TASK_INSTRUCTIONS: Partial<Record<Task['kind'], string>> = {
   read: 'Прочитай.',
@@ -518,7 +563,7 @@ export function personalView(
   c: PersonalCurriculum,
   profile?: PersonalReadiness,
 ): PersonalView {
-  const { episode, step, task } = source(run, c),
+  const { step, task } = source(run, c),
     active = run.active;
   const readiness = run.episodeComplete ? personalNextReadiness(run, c, profile) : null;
   const question =
@@ -527,7 +572,19 @@ export function personalView(
       : null;
   const showOptions =
     !run.paused && (active?.phase === 'question' || active?.phase === 'answer');
-  const listening = step?.mode === 'listen';
+  const preview = active?.phase === 'info';
+  const listening = !!task && step?.mode === 'listen' && !active?.choiceReading;
+  const finished = run.episodeComplete && c.nodes[run.cursor.nodeId]?.defaultNext === 'COMPLETE';
+  const instruction = () => {
+    if (run.paused) return 'Сделаем перерыв. Место сохранено.';
+    if (finished) return 'Это последний шаг дорожки. Можно повторить его или выбрать тренажёр.';
+    if (!step) return 'Занятие завершено.';
+    if (preview || !task) return INFO_INSTRUCTIONS[step.action] ?? 'Посмотри на пример.';
+    if (active?.phase === 'question') return question?.prompt ?? task.assistantPrompt;
+    if (active?.choiceReading || (task.kind === 'transform' && active?.phase === 'read')) return 'Прочитай.';
+    if (listening) return 'Послушай пример. Потом ответь на вопрос.';
+    return TASK_INSTRUCTIONS[task.kind] ?? task.assistantPrompt;
+  };
   return {
     kind: run.paused
       ? 'pause'
@@ -535,24 +592,16 @@ export function personalView(
         ? 'complete'
         : active?.phase === 'feedback'
           ? 'feedback'
-          : task
+          : task && !preview
             ? 'task'
             : 'info',
     instanceId: active?.instanceId ?? null,
-    title: episode.title,
+    // Episode titles include the answer or even a passage intended for listening.
+    title: c.nodes[run.cursor.nodeId].title,
     nextTitle: readiness?.available ? c.nodes[readiness.available.nodeId].title : null,
     nextBlockedReason: readiness?.reason ?? null,
-    instruction:
-      active?.phase === 'question'
-        ? (question?.prompt ?? task?.assistantPrompt ?? 'Выбери ответ.')
-        : task
-          ? listening
-            ? 'Послушай рассказ. Потом ответь на вопрос.'
-            : (TASK_INSTRUCTIONS[task.kind] ?? task.assistantPrompt)
-          : step
-            ? (INFO_INSTRUCTIONS[step.action] ?? 'Посмотри на пример.')
-            : 'Занятие завершено.',
-    text: listening
+    instruction: instruction(),
+    text: listening || run.paused
       ? ''
       : task
         ? task.kind === 'transform' && active?.phase !== 'read'
@@ -564,13 +613,15 @@ export function personalView(
     options: showOptions ? clone(question?.options ?? task?.options ?? []) : [],
     tokens:
       task?.kind === 'compose' ? clone(task.partTokens ?? []).reverse() : [],
-    lines: listening
+    lines: listening || run.paused
       ? []
       : clone(task?.lines ?? (task ? [task.learnerText] : [])),
-    hint: !listening && active?.hintShown ? (task?.hints[0] ?? null) : null,
+    hint: !run.paused && !listening && active?.hintShown ? (task?.hints[0] ?? null) : null,
     speechIssue: clone(active?.speechIssue ?? null),
     audioAvailable: !!(task || step?.spokenText),
-    canContinue: active?.phase === 'info' || active?.phase === 'feedback',
+    canContinue: preview || active?.phase === 'feedback',
+    canReadChoice: canReadChoice(run, c),
+    canRequestHint: !listening && !preview && !active?.hintShown && !!task?.hints[0],
     result: active?.result ?? null,
     assisted: active?.assisted ?? false,
     questionIndex: active?.questionIndex ?? 0,
@@ -585,7 +636,7 @@ export function personalView(
       task?.answer.kind === 'ordered_parts' ? (task.answer.joiner ?? '') : '',
     questionId: question?.id ?? null,
     sourceTaskId: task?.id ?? null,
-    mode: step?.mode ?? 'read',
+    mode: active?.choiceReading ? 'read' : step?.mode ?? 'read',
     transformText:
       task?.kind === 'transform' && active?.phase === 'read'
         ? target(task)
@@ -838,7 +889,7 @@ export function requestPersonalAudio(
         ? task.learnerText
         : target(task)
       : (step?.spokenText ?? step?.visibleText ?? '');
-    if (task && a.phase === 'read') {
+    if (task && (a.phase === 'read' || a.phase === 'info' || a.phase === 'listen')) {
       a.assisted = true;
       run.promptedTargets.push(normalized(target(task)));
     } else if (!task && step?.visibleText)
@@ -865,6 +916,8 @@ export function finishPersonalAudio(
     return previous;
   const run = clone(previous);
   run.active!.audio = null;
+  if (a.audio.scope === 'target' && a.phase === 'info' && event.ok)
+    run.active!.played = true;
   if (a.audio.scope === 'target' && a.phase === 'listen' && event.ok) {
     run.active!.played = true;
     return openQuestion(run);

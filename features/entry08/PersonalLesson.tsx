@@ -96,13 +96,7 @@ export default function PersonalLesson({
         <h1>{v.title}</h1>
       </header>
       <div className="entry08-card">
-        {visitUsed !== undefined && <p className="storage-note">Экраны этого подхода: {visitUsed} из {visitBudget}. После него можно отдохнуть.</p>}
-        {!voiceEnabled && (
-          <div className="personal08-input-note">
-            <p>Ответы нажатием помогают тренироваться. Для продвижения нужны самостоятельное чтение с проверкой голосом или подтверждение взрослого в разных занятиях.</p>
-            <button disabled={busy} onClick={() => dispatch('personal_enable_voice')}>Включить ответы голосом</button>
-          </div>
-        )}
+        {visitUsed !== undefined && terminal && <p className="entry08-progress">Заданий за этот подход - {visitUsed} из {visitBudget}</p>}
         {!terminal && (
           <ExerciseHeader
             number={number}
@@ -110,11 +104,11 @@ export default function PersonalLesson({
             completed={Math.max(0, number - 1)}
           />
         )}
-        <TaskInstruction
+        {v.kind !== 'feedback' && <TaskInstruction
           text={v.instruction}
           sound
           speak={() => dispatch('personal_audio', { scope: 'instruction' })}
-        />
+        />}
         {!terminal && v.text && (
           <div className="entry08-target">
             {projection.transformText ?? v.text}
@@ -129,6 +123,11 @@ export default function PersonalLesson({
               sound
               speak={(text) => dispatch('feedback_audio', { text })}
             />
+            {v.canReadChoice && (
+              <button className="primary" disabled={busy} onClick={() => dispatch('personal_read_choice')}>
+                Прочитать самостоятельно
+              </button>
+            )}
             <NextExerciseButton
               buttonRef={nextRef}
               disabled={busy}
@@ -152,13 +151,13 @@ export default function PersonalLesson({
           <div className="entry08-actions">
             {v.nextBlockedReason && <p role="status">{v.nextBlockedReason}</p>}
             {v.nextTitle && <>
-              <p>Можно попробовать следующий шаг: {v.nextTitle}. Можно и ещё потренироваться здесь.</p>
+              <p>Следующий шаг - {v.nextTitle}. Можно ещё потренироваться здесь.</p>
               <button className="primary" disabled={busy} onClick={() => dispatch('personal_advance')}>
                 Попробовать следующий шаг
               </button>
             </>}
             <button
-              className="primary"
+              className={v.nextTitle ? undefined : 'primary'}
               disabled={busy}
               onClick={() => dispatch('personal_continue')}
             >
@@ -232,6 +231,11 @@ export default function PersonalLesson({
                 </button>
               </div>
             )}
+            {!voiceEnabled && (
+              <button className="entry08-listen" disabled={busy} onClick={() => dispatch('personal_enable_voice')}>
+                <Mic size={18} /> Включить ответы голосом
+              </button>
+            )}
             {v.phase === 'question' && (
               <div className="entry08-choices">
                 {v.options.map((option) => (
@@ -282,13 +286,13 @@ export default function PersonalLesson({
               />
             )}
             <div className="entry08-actions personal08-footer">
-              <button disabled={busy} onClick={() => answer('help')}>
+              {v.canRequestHint && <button disabled={busy} onClick={() => answer('help')}>
                 Подсказка
-              </button>
-              <button disabled={busy} onClick={() => answer('skip')}>
+              </button>}
+              {v.kind === 'task' && <button disabled={busy} onClick={() => answer('skip')}>
                 Пропустить
-              </button>
-              <button onClick={() => dispatch('personal_pause')}>
+              </button>}
+              <button disabled={busy} onClick={() => dispatch('personal_pause')}>
                 <Pause size={18} /> Пауза
               </button>
             </div>

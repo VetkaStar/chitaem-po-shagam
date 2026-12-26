@@ -26,14 +26,15 @@ export function DemoControls({
   onComfort,
 }: Props) {
   return (
-    <section
+    <details
+      key={completed ? 'complete' : (method ?? 'catalog')}
+      open={completed}
       className="curriculum-companion"
       aria-label="Знакомство с методами"
     >
-      <h2>Знакомство с методами</h2>
+      <summary>Знакомство с методами</summary>
       <p>
-        Можно попробовать оба способа. Это знакомство, а не проверка навыков.
-        Приложение не выбирает лучший метод автоматически.
+        Попробуйте оба способа и выберите удобный. Эти примеры не влияют на результаты проверки.
       </p>
       <div className="curriculum-actions">
         {methods.map((option) => (
@@ -71,6 +72,6 @@ export function DemoControls({
           )}
         </fieldset>
       )}
-    </section>
+    </details>
   );
 }

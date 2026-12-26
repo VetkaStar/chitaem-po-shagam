@@ -25,6 +25,7 @@ export default function ExerciseActions({
   nextButton,
   next,
   nextLabel,
+  continueLabel,
   nextDisabled = false,
   mode,
   hint,
@@ -56,6 +57,7 @@ export default function ExerciseActions({
   nextButton: RefObject<HTMLButtonElement | null>;
   next: ExerciseModel['next'];
   nextLabel?: string;
+  continueLabel?: string;
   nextDisabled?: boolean;
   mode: ExerciseModel['mode'];
   hint: ExerciseModel['hint'];
@@ -140,8 +142,8 @@ export default function ExerciseActions({
     right = side(
       'right',
       <ArrowRight />,
-      'Следующее занятие',
-      'Дальше',
+      continueLabel ?? 'Следующее занятие',
+      continueLabel ? 'Повторить' : 'Дальше',
       onContinue,
       {
         after: true,
@@ -188,14 +190,16 @@ export default function ExerciseActions({
             <p>Послушайте ребёнка и выберите результат.</p>
             <div className="adult-actions">
               <button
-                onClick={() => {
+                onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
                   success('adult');
                 }}
               >
                 <Check /> Получилось
               </button>
               <button
-                onClick={() => {
+                onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
                   setFeedback({
                     kind: 'uncertain',
                     text: 'Давай вместе. Послушай и повтори.',

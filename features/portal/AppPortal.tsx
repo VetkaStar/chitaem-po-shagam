@@ -1,5 +1,6 @@
 'use client';
 import TrainerWorkspace from '../trainers/TrainerWorkspace';
+import { BookOpen, CaseUpper, Images, LayoutGrid, LetterText, TextAlignStart } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import CurriculumEntry from '../onboarding/CurriculumEntry';
 import TrainerEntry from '../trainers/TrainerEntry';
@@ -42,6 +43,7 @@ const recordFree: ExposureRecorder = async (input) => {
   await service.recordFreeExposure(input);
 };
 const firstEntryKey = 'reading-first-entry-v1';
+const trainerIcons = [CaseUpper, LayoutGrid, LetterText, Images, TextAlignStart, BookOpen];
 
 /** Shown once to children who already had a profile before the look could be chosen. */
 function StyleChoice({
@@ -115,13 +117,13 @@ export default function AppPortal({
   }, [freePractice]);
   const { layout, look, paper, interfaceScale } = model.settings;
   const style: StyleValue = { layout, look, paper };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.layout = layout;
     root.dataset.look = look;
     root.dataset.paper = paper;
   }, [layout, look, paper]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.interfaceScale = String(interfaceScale);
     return () => {
       delete document.documentElement.dataset.interfaceScale;
@@ -129,11 +131,22 @@ export default function AppPortal({
   }, [interfaceScale]);
   useEffect(() => {
     if (!menuOpen) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+    const narrow = window.matchMedia('(max-width: 699px)');
+    const close = () => setMenuOpen(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
     };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    const trigger = document.querySelector<HTMLElement>('.app-bar-menu');
+    const panel = document.querySelector<HTMLElement>('.app-nav');
+    panel?.querySelector<HTMLElement>('.app-nav-close')?.focus();
+    window.addEventListener('keydown', escape);
+    narrow.addEventListener('change', close);
+    return () => {
+      window.removeEventListener('keydown', escape);
+      narrow.removeEventListener('change', close);
+      if (!document.activeElement || document.activeElement === document.body || panel?.contains(document.activeElement))
+        trigger?.focus({ preventScroll: true });
+    };
   }, [menuOpen]);
   function changeStyle(next: StyleValue) {
     model.update('layout', next.layout);
@@ -206,16 +219,22 @@ export default function AppPortal({
       go('lesson');
     } else go(id);
   }
-  async function save(p: Profile) {
+  async function save(p: Profile, nextStyle: StyleValue, voice: 'female' | 'male', direct: boolean) {
     const creating = !profile;
     try {
-      if (creating) browserStorage.setItem(firstEntryKey, 'pending');
+      if (creating) browserStorage.setItem(firstEntryKey, direct ? 'deferred' : 'pending');
       registerCurrentProfile(p);
       setProfile(p);
+      changeStyle(nextStyle);
+      if (voice !== model.settings.voice) {
+        model.update('voice', voice);
+        model.update('narrator', voice === 'male' ? 'piper-denis' : 'piper-irina');
+      }
       model.update('styleChosen', true);
       setWarning('');
     } catch {
       setWarning('Браузер не разрешил сохранить профиль. Попробуйте ещё раз.');
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
     if (!creating && profile?.age !== p.age) {
@@ -226,7 +245,7 @@ export default function AppPortal({
         setWarning('Профиль сохранён. Возраст дорожки обновится при следующем открытии.');
       }
     }
-    go(creating ? 'curriculum' : 'cabinet');
+    go(creating ? (direct ? 'home' : 'curriculum') : 'cabinet');
   }
   function logout() {
     model.stop();
@@ -269,12 +288,7 @@ export default function AppPortal({
       returnToLesson();
   }, [view, model.stage]);
   // Settings and progress come from storage right after the first render; wait for them before choosing a screen.
-  if (!model.ready)
-    return (
-      <main className="portal-panel">
-        <p>Готовим твоё место…</p>
-      </main>
-    );
+  if (!model.ready) return null;
   const askStyle =
     !!profile &&
     !model.settings.styleChosen &&
@@ -289,15 +303,20 @@ export default function AppPortal({
       view.startsWith('trainer:read_meaning:')) &&
     !!profile &&
     !askStyle;
+  const firstVisit = !profile;
+  const preferred = stages.find((stage) => stage.id === profile?.start)?.name ??
+    textLabels[profile?.start as TextKind];
   return (
     <div
       data-vision={model.settings.colorVision}
       data-audio={model.settings.sound ? 'on' : 'off'}
-      className={'app-root ' + (model.settings.motion ? 'motion' : 'calm')}
+      className={'app-root ' + (model.settings.motion ? 'motion' : 'calm') + (firstVisit ? ' guest' : '')}
     >
       {!focusActivity && (
         <LessonHeader
           model={model}
+          menuOpen={menuOpen}
+          onAbout={() => go('about')}
           onHome={() => go('home')}
           onCabinet={() => go('cabinet')}
           onMenu={() => setMenuOpen(true)}
@@ -309,7 +328,7 @@ export default function AppPortal({
         <main
           className={'app-layout' + (focusActivity ? ' focus-activity' : '')}
         >
-          <LessonSidebar
+          {profile && <LessonSidebar
             model={model}
             active={view === 'lesson' ? model.stage : (navigationSection?.id ?? section?.id ?? view)}
             selectedItem={selectedItem}
@@ -318,27 +337,32 @@ export default function AppPortal({
             onCabinet={() => go('cabinet')}
             onClose={() => setMenuOpen(false)}
             open={menuOpen}
-            disabled={!profile}
-          />
-          <div className="app-content">
-            {warning && (
+          />}
+          <div className="app-content" inert={menuOpen}>
+            {(warning || model.storageWarning) && (
               <p role="alert" className="storage-note">
-                {warning}
+                {warning || model.storageWarning}
               </p>
             )}
+            {(!profile || view === 'edit') && (
+              <div hidden={view === 'about'}>
+                <Welcome
+                  profile={profile}
+                  voice={model.settings.voice}
+                  style={style}
+                  onSave={save}
+                  onCancel={profile ? () => go('cabinet') : undefined}
+                />
+              </div>
+            )}
             {view === 'about' ? (
-              <About />
-            ) : !profile || view === 'edit' ? (
-              <Welcome
-                profile={profile}
-                voice={model.settings.voice}
-                onVoiceChange={(voice) => { model.update('voice', voice); model.update('narrator', voice === 'male' ? 'piper-denis' : 'piper-irina'); }}
-                style={style}
-                onStyleChange={changeStyle}
-                onSave={save}
-                onCancel={profile ? () => go('cabinet') : undefined}
-              />
-            ) : askStyle ? (
+              <>
+                <button className="about-return" onClick={() => go('home')}>
+                  {profile ? '← На главную' : '← К знакомству'}
+                </button>
+                <About />
+              </>
+            ) : !profile || view === 'edit' ? null : askStyle ? (
               <StyleChoice
                 value={style}
                 onChange={changeStyle}
@@ -422,17 +446,14 @@ export default function AppPortal({
                 <TextLibrary key={view} kind={view as TextKind} model={model} />
               </FreeExposureContext.Provider>
             ) : (
-              <section className="portal-panel">
-                <p className="eyebrow">ЧИТАЕМ ПО ШАГАМ · by Vetka_Star</p>
-                <h1>Привет, {profile.name}!</h1>
-                <p className="welcome-note">
-                  Для всех детей. Создаём с особым вниманием к детям с аутизмом,
-                  СДВГ и ЗПР. Здесь вам рады.
-                </p>
-                <p>
-                  Сегодня можно сделать один маленький шаг. Выбери, что тебе
-                  интересно.
-                </p>
+              <section className="portal-panel home-panel">
+                <div className="home-greeting">
+                  <div>
+                    <h1>Привет, {profile.name}!</h1>
+                    <p>Начнём с тренажёра «{preferred}» или выберем другой?</p>
+                  </div>
+                  <img src="./reading-fox.webp" width="104" height="104" alt="" />
+                </div>
                 <div className="portal-actions home-actions">
                   <button
                     type="button"
@@ -452,12 +473,14 @@ export default function AppPortal({
                     Все тренажёры ↓
                   </button>
                 </div>
-                <p className="storage-note">«Начать занятие» открывает свободный тренажёр. В учебных программах можно выбрать авторский курс или продолжить личную дорожку — их прогресс сохраняется отдельно.</p>
+                <p className="home-help">Продолжить личную дорожку или курс можно в «Учебных программах».</p>
                 <h2 ref={trainersHeading} tabIndex={-1} className="home-trainers-heading">
                   Все тренажёры
                 </h2>
                 <div id="home-trainers" className="portal-grid">
-                  {navigationSections.map((s, i) => (
+                  {navigationSections.map((s, i) => {
+                    const Icon = trainerIcons[i] ?? BookOpen;
+                    return (
                     <button
                       className="portal-card"
                       key={s.id}
@@ -466,17 +489,17 @@ export default function AppPortal({
                         else go('section:' + s.id);
                       }}
                     >
-                      <small>ШАГ {i + 1}</small>
+                      <small><Icon size={22} aria-hidden="true" />ШАГ {i + 1}</small>
                       <b>{s.name}</b>
                       <span>
                         {s.description}
                       </span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
                 <p className="storage-note">
-                  Прогресс сохраняется в этом браузере. Перенос на другие
-                  устройства добавим позже.
+                  Прогресс сохраняется в этом браузере.
                 </p>
               </section>
             )}

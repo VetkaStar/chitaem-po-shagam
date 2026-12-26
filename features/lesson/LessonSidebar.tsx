@@ -64,6 +64,9 @@ export default function LessonSidebar({
       ref={navigation}
       className="app-nav"
       data-open={open ? '' : undefined}
+      role={open ? 'dialog' : undefined}
+      aria-modal={open || undefined}
+      aria-label={open ? 'Меню занятий' : undefined}
     >
       <div className="app-nav-panel">
         <div className="app-nav-head">

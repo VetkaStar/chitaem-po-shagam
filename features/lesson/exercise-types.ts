@@ -3,6 +3,9 @@ export type ExerciseModel = Pick<
   LessonModel,
   | 'repeatExercise'
   | 'repeatEpoch'
+  | 'sessionId'
+  | 'skippedCount'
+  | 'repeatedSuccess'
   | 'lessonLength'
   | 'continueLesson'
   | 'speechPreview'

@@ -74,7 +74,7 @@ export default function ExerciseAnswerInput({
                   target,
                 )
           }
-          disabled={speaking}
+          disabled={speaking || feedback.kind === 'success'}
         >
           <Volume2 size={16} />
           {stage === 'letters'

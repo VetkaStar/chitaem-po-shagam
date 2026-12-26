@@ -653,6 +653,103 @@ test('Clicks, assistance, same target or same visit cannot offer progression', (
   }
 });
 
+test('A listening example asks the question once. A click alone cannot certify reading', () => {
+  const node = curriculum.nodes['p1.D05'];
+  let run = begin();
+  run.cursor = { ...run.cursor, nodeId: node.id, episodeId: node.episodeIds[0], stepIndex: 0 };
+  run.active = null;
+  run.visit.used = 0;
+  run = P.nextPersonal(run, curriculum);
+  assert.equal(P.personalView(run, curriculum).kind, 'info');
+  assert.equal(P.personalView(run, curriculum).title, node.title);
+  assert.ok(!P.personalView(run, curriculum).title.includes(taskOf(run).learnerText));
+  assert.deepEqual(P.personalView(run, curriculum).options, []);
+  const audio = P.requestPersonalAudio(run, curriculum, { scope: 'target', userGesture: true });
+  run = P.finishPersonalAudio(audio.run, { ...audio.effect, ok: true });
+  run = P.nextPersonal(P.answerPersonal(run, curriculum, {
+    kind: 'info', instanceId: run.active.instanceId,
+  }), curriculum);
+  assert.equal(run.active.phase, 'question');
+  assert.equal(run.observations.length, 0);
+  const task = taskOf(run);
+  run = P.answerPersonal(run, curriculum, {
+    kind: 'choice', instanceId: run.active.instanceId, optionIds: task.answer.correctOptionIds,
+  });
+  assert.equal(run.observations[0].reading, null);
+  assert.equal(P.personalView(run, curriculum).canReadChoice, true);
+  run = P.readPersonalChoice(run, curriculum);
+  assert.equal(run.paused, true);
+  assert.equal(P.personalView(run, curriculum).text, '');
+  assert.deepEqual(P.readPersonalChoice(run, curriculum), run);
+  run = P.nextPersonal(structuredClone(run), curriculum, { newVisit: true });
+  assert.equal(run.visit.used, 1);
+  assert.equal(P.personalView(run, curriculum).text, task.learnerText);
+  run = say(run, curriculum, task.learnerText);
+  assert.equal(run.observations.length, 2);
+  assert.notEqual(run.observations[0].instanceId, run.observations[1].instanceId);
+  assert.equal(run.observations[1].reading, 'observed');
+  assert.equal(P.personalView(run, curriculum).canReadChoice, false);
+  assert.equal(P.nextPersonal(run, curriculum).proposedNodeId, null);
+});
+
+test('Both age budgets allow a complete guided path using only visible stages', () => {
+  const profile = { knownLetters: [], availableCapabilities: [], confirmedSkills: [], skillBasis: {} };
+  for (const budget of [3, 5]) for (const program of curriculum.programs) {
+    const node = curriculum.nodes[program.defaultPath[0]];
+    let run = begin();
+    run.cursor = { ...run.cursor, programId: program.id, sourceProgramId: program.id,
+      nodeId: node.id, episodeId: node.episodeIds[0], stepIndex: 0 };
+    run.active = null;
+    run.visit = { ...run.visit, used: 0, budget };
+    run.promptedTargets = [];
+    run = P.nextPersonal(run, curriculum);
+    const visited = [node.id];
+    let iterations = 0;
+    while (iterations++ < 2500) {
+      const active = run.active, task = active && taskOf(run);
+      const view = P.personalView(run, curriculum, profile);
+      const answer = input => P.answerPersonal(run, curriculum, { ...input, instanceId: active.instanceId });
+      assert.ok(run.visit.used <= run.visit.budget);
+      if (run.paused) run = P.nextPersonal(run, curriculum, { newVisit: true });
+      else if (run.episodeComplete) {
+        if (curriculum.nodes[run.cursor.nodeId].defaultNext === 'COMPLETE') break;
+        if (view.nextTitle) {
+          run = P.nextPersonal(run, curriculum, { acceptProposed: true, profile });
+          visited.push(run.cursor.nodeId);
+        } else run = P.nextPersonal(run, curriculum, { continueEpisode: true, profile });
+      } else if (active.phase === 'info') {
+        assert.equal(view.canRequestHint, false);
+        if (view.mode === 'listen' && task) {
+          const audio = P.requestPersonalAudio(run, curriculum, { scope: 'target', userGesture: true });
+          run = P.finishPersonalAudio(audio.run, { ...audio.effect, ok: true });
+        }
+        run = P.nextPersonal(answer({ kind: 'info' }), curriculum);
+      } else if (active.phase === 'feedback') {
+        run = view.canReadChoice ? P.readPersonalChoice(run, curriculum) : P.nextPersonal(run, curriculum);
+      } else if (active.phase === 'listen') {
+        const audio = P.requestPersonalAudio(run, curriculum, { scope: 'target', userGesture: true });
+        run = P.finishPersonalAudio(audio.run, { ...audio.effect, ok: true });
+      } else if (active.phase === 'question') {
+        const correct = (task.answer.questions?.[active.questionIndex] ?? task.answer).correctOptionIds;
+        assert.equal(correct.length, 1);
+        assert.ok(view.options.some(option => option.id === correct[0]));
+        run = answer({ kind: 'choice', optionIds: correct });
+      } else if (active.phase === 'read') {
+        assert.ok(view.text, task.id);
+        run = answer({ kind: 'companion', actor: 'adult', correct: true });
+      } else if (active.phase === 'answer') run = answer({
+        kind: task.kind, value: task.answer.value, tokenIds: task.partTokens?.map(t => t.tokenId),
+        segments: task.answer.segments, boundaries: task.answer.acceptedBoundaries?.[0],
+      });
+      else assert.fail(active.phase);
+    }
+    assert.ok(iterations < 2500, 'No progress at ' + run.cursor.nodeId + ' budget ' + budget);
+    assert.deepEqual(visited, program.defaultPath);
+    assert.deepEqual(profile.confirmedSkills, []);
+    console.log('PASS', program.id, budget, 'answers per visit,', visited.length, 'levels,', run.observations.length, 'observations');
+  }
+});
+
 console.log(
   JSON.stringify(
     { suite: 'entry08-personal', passed: tests.length, failed: 0, tests },

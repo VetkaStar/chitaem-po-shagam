@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const names = process.argv.slice(2);
 const selected = names.length ? names : [
-  'first-entry', 'profile-switch', 'instruction-audio', 'answers', 'trainer-menu', 'section-answers',
+  'first-entry', 'profile-switch', 'profile-picker', 'instruction-audio', 'answers', 'trainer-menu', 'section-answers',
   'library-answers', 'text-audio', 'remaining-trainers', 'syllable-parts', 'topic-menu', 'word-bridge-enter',
   'curriculum', 'c01', 'curriculum-executors', 'curriculum-trainers', 'curriculum-onboarding',
   'curriculum-roadmap', 'curriculum-free', 'curriculum-free-app', 'curriculum-option-audio',

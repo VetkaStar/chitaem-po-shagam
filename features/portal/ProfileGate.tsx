@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { ArrowRight, BookOpen, LockKeyhole, Plus } from 'lucide-react';
 import {
   bootProfile,
   listLocalProfiles,
@@ -34,31 +35,47 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
     }
   };
   return (
-    <main className="portal-panel profile-picker">
-      <p className="eyebrow">ЧИТАЕМ ПО ШАГАМ</p>
-      <h1>Кто будет заниматься?</h1>
-      <p>У каждого профиля свои занятия и прогресс в этом браузере.</p>
-      {error && <p role="alert">{error}</p>}
-      <div className="portal-grid">
-        {state.profiles.map((profile) => (
-          <button
-            className="portal-card"
-            key={profile.id}
-            onClick={() => choose(profile.id)}
-          >
-            <b>{profile.name}</b>
-            <span>Продолжить занятия</span>
-          </button>
-        ))}
+    <main className="profile-picker">
+      <div className="profile-picker-inner">
+        <div className="profile-art" aria-hidden="true">
+          <img src="./reading-fox.webp" width="640" height="640" alt="" fetchPriority="high" />
+        </div>
+        <header>
+          <div className="app-brand">
+            <div className="app-brand-mark"><BookOpen size={22} /></div>
+            <div className="app-brand-name">Читаем <span>по шагам</span></div>
+          </div>
+          <h1>Кто будет <span>заниматься?</span></h1>
+        </header>
+        <section className="profile-options" aria-label="Профили">
+          {error && <p role="alert">{error}</p>}
+          {state.error ? (
+            <button className="primary" onClick={() => location.reload()}>Повторить попытку</button>
+          ) : (
+            <>
+              {state.profiles.map((profile) => (
+                <button className="portal-card" key={profile.id} onClick={() => choose(profile.id)}>
+                  <span className="profile-book" aria-hidden="true">
+                    {Array.from(profile.name.trim())[0]}
+                  </span>
+                  <span className="profile-label">
+                    <b dir="auto">{profile.name}</b>
+                    <span>Продолжить занятия</span>
+                  </span>
+                  <ArrowRight className="profile-arrow" aria-hidden="true" size={23} />
+                </button>
+              ))}
+              <button className="profile-create" onClick={() => choose()}>
+                <Plus size={21} aria-hidden="true" /> Создать новый профиль
+              </button>
+              <p className="profile-privacy">
+                <LockKeyhole size={16} aria-hidden="true" />
+                Прогресс хранится в этом браузере.
+              </p>
+            </>
+          )}
+        </section>
       </div>
-      {!state.error && (
-        <button className="primary" onClick={() => choose()}>
-          Создать новый профиль
-        </button>
-      )}
-      {state.error && (
-        <button onClick={() => location.reload()}>Повторить попытку</button>
-      )}
     </main>
   );
 }

@@ -27,6 +27,7 @@ const nextAudit = JSON.parse(
   fs.readFileSync('docs/NEXT-ILLUSTRATIONS-IMPORT.json', 'utf8'),
 );
 const pilotAudit = JSON.parse(fs.readFileSync('docs/PILOT-ILLUSTRATIONS-IMPORT.json', 'utf8'));
+const bankAudit = JSON.parse(fs.readFileSync('docs/WORD-ILLUSTRATIONS-IMPORT.json', 'utf8'));
 const { pilotIllustrations } = load('content/illustrations-pilot.ts');
 assert.equal(Object.keys(pilotIllustrations).length, 5);
 assert.equal(pilotAudit.sources.length, 9);
@@ -41,9 +42,11 @@ for (const source of pilotAudit.sources) {
   if (fs.existsSync(source.path))
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source.path)).digest('hex'), source.sha256);
 }
-assert.equal(Object.keys(illustrations).length, 122);
-assert.equal(Object.keys(illustrations).filter(id => !Object.hasOwn(pilotIllustrations, id)).length, 117);
-for (const [id, item] of Object.entries(illustrations)) {
+const bankIds = new Set(Object.values(bankAudit.words));
+const original = Object.entries(illustrations).filter(([id]) => !bankIds.has(id));
+assert.equal(original.length, 122);
+assert.equal(original.filter(([id]) => !Object.hasOwn(pilotIllustrations, id)).length, 117);
+for (const [id, item] of original) {
   const hashes = new Set();
   for (const variant of ['main', 'alternate', 'context']) {
     const image = item.variants[variant];
@@ -145,3 +148,54 @@ assert.equal(wordIllustrations['ЛИСТ БУМАГИ'], 'word-67');
 console.log(
   'PASS next package: 159 word variants, 30 story frames, 408 verified adaptive assets',
 );
+
+const { wordBank } = load('content/word-bank.ts');
+const words = [
+  'ПАРК', 'РЕКА', 'РАДУГА', 'ВОРОНА', 'УТКА', 'КУРИЦА', 'КОРОВА', 'КОЗА',
+  'ЛОШАДЬ', 'ЗАЯЦ', 'БЕЛКА', 'ЁЖ', 'ЧЕРЕПАХА', 'УЛИТКА', 'БАБОЧКА', 'ЦВЕТОК',
+  'ГРИБ', 'МОРКОВЬ', 'ОГУРЕЦ', 'ПОМИДОР', 'АРБУЗ', 'ДЫНЯ', 'ГРУША', 'СЛИВА',
+  'ВИШНЯ', 'КЛУБНИКА', 'ЧАСЫ', 'КНИГА', 'РУЧКА', 'КАРАНДАШ', 'ШАРФ', 'БОТИНКИ',
+  'ПЛАТЬЕ', 'ЗАМОК', 'ПОЕЗД', 'САМОЛЁТ', 'РАКЕТА', 'ВЕЛОСИПЕД', 'АВТОБУС',
+];
+const expectedFiles = new Map();
+const registered = Object.keys(bankAudit.words).length;
+assert.equal(registered, words.length);
+assert.equal(registered, bankIds.size);
+assert(Object.keys(bankAudit.words).every((word) => words.includes(word)));
+assert.equal(Object.keys(illustrations).length, original.length + registered);
+for (const [index, word] of words.entries()) {
+  const id = 'word-' + (100 + index);
+  assert(wordBank.some((entry) => entry.word === word), word);
+  assert.equal(bankAudit.words[word], id);
+  assert.equal(wordIllustrations[word], id);
+  const { target, variants } = illustrations[id];
+  assert.equal(target, word.toLowerCase());
+  const multi = ['КОЗА', 'ЛОШАДЬ', 'ЁЖ'].includes(word);
+  assert.equal(new Set(Object.values(variants).map((frame) => frame.src)).size, multi ? 3 : 1);
+  for (const variant of ['main', 'alternate', 'context']) {
+    const frame = variants[variant];
+    const stem = `illustrations/words-100-138/${id}-${multi ? variant : 'main'}`;
+    assert.equal(frame.src, stem + '.webp');
+    assert.equal(frame.width, 320);
+    assert.equal(frame.height, 320);
+    assert(frame.alt.toUpperCase().includes(word) && frame.alt.length > word.length + 1, frame.alt);
+    assert.equal(sources.illustrationSources[frame.src], `${stem}.webp 320w, ${stem}-640w.webp 640w`);
+    expectedFiles.set(frame.src, 320);
+    expectedFiles.set(stem + '-640w.webp', 640);
+  }
+}
+assert.equal(bankAudit.images.length, expectedFiles.size);
+assert.equal(new Set(bankAudit.images.map((image) => image.sha256)).size, expectedFiles.size);
+for (const image of bankAudit.images) {
+  assert.equal(image.width, expectedFiles.get(image.src), image.src);
+  assert.equal(image.height, image.width);
+  assert(expectedFiles.delete(image.src), image.src);
+  const bytes = fs.readFileSync('public/' + image.src);
+  assert.equal(bytes.length, image.bytes);
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), image.sha256);
+}
+const missing = wordBank.filter(({ word }) => !illustrations[wordIllustrations[word]]);
+assert.deepEqual(missing, [], 'Incomplete word picture set');
+console.log(`PASS word bank: ${registered}/39 additions, ${bankAudit.images.length} WebP, ${wordBank.length - missing.length}/${wordBank.length} illustrated words`);

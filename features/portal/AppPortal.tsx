@@ -37,6 +37,7 @@ import { PortalContext } from './portal-context';
 import TextLibrary from '../library/TextLibrary';
 import { usePortalHistory } from './use-portal-history';
 import { parseProfile, profileKey, type Profile } from './profile';
+import { NarrationLabel, useNarrationStatus } from '@/components/narration-status';
 
 const recordFree: ExposureRecorder = async (input) => {
   const service = await import('../free-practice/service.js');
@@ -98,6 +99,7 @@ export default function AppPortal({
     [menuOpen, setMenuOpen] = useState(false),
     [warning, setWarning] = useState('');
   const trainersHeading = useRef<HTMLHeadingElement>(null);
+  const narration = useNarrationStatus(model.speaking, model.narrationStatus);
   function showTrainers() {
     const heading = trainersHeading.current;
     if (!heading) return;
@@ -310,6 +312,7 @@ export default function AppPortal({
     <div
       data-vision={model.settings.colorVision}
       data-audio={model.settings.sound ? 'on' : 'off'}
+      onClickCapture={narration.rememberSpeaker}
       className={'app-root ' + (model.settings.motion ? 'motion' : 'calm') + (firstVisit ? ' guest' : '')}
     >
       {!focusActivity && (
@@ -324,6 +327,8 @@ export default function AppPortal({
           hasProfile={!!profile}
         />
       )}
+      <span className="voice-status" role="status" aria-atomic="true">{narration.message}</span>
+      <NarrationLabel.Provider value={narration.label}>
       <PortalContext.Provider value={{ home: () => go('home') }}>
         <main
           className={'app-layout' + (focusActivity ? ' focus-activity' : '')}
@@ -512,6 +517,7 @@ export default function AppPortal({
           </div>
         </main>
       </PortalContext.Provider>
+      </NarrationLabel.Provider>
       <ParentSettings model={model} />
       <RestDialog model={model} />
       <MicrophoneConsent model={model} />

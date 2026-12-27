@@ -1,8 +1,7 @@
 'use client';
 import { useFreeExposure } from '@/features/free-practice/use-free-exposure';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import CompletionCelebration from '@/components/completion-celebration';
-import { Star, SlidersHorizontal } from 'lucide-react';
+import { Star, List } from 'lucide-react';
 import TopicBar from '@/components/topic-bar';
 import { textLabels, type TextKind } from '@/content/reading-library';
 import { topicNames } from '@/lib/topics';
@@ -122,50 +121,44 @@ function TopicTextSession({
         onSelect={(unit) => { model.stop(); model.update('unit', unit); }} />
     );
   return (
-    <>
-      <CompletionCelebration
-        done={completed.length === deck.length && deck.length > 0}
-        motion={model.settings.motion}
-      />
-      <TextExercise
-        micSession={micSession}
-        roundAwards={roundAwards}
-        key={item.id + ':' + round.number}
-        textPicker={
-          <>
-            <TextPickerMenu titles={deck.map((text) => text.title)}>
-              <div className="portal-grid">
-                {deck.map((t, i) => (
-                  <button
-                    key={t.id}
-                    data-text-id={t.id}
-                    onClick={(event) => {
-                      event.currentTarget.closest('details')?.removeAttribute('open');
-                      model.stop();
-                      setIndex(i);
-                    }}
-                  >
-                    {t.title}
-                  </button>
-                ))}
-              </div>
-            </TextPickerMenu>
-          </>
-        }
-        item={item}
-        taskNumber={index + 1}
-        taskTotal={deck.length}
-        completedTasks={completed.length}
-        model={model}
-        onComplete={() =>
-          setCompleted((ids) =>
-            ids.includes(item.id) ? ids : [...ids, item.id],
-          )
-        }
-        onBack={next}
-        onNext={next}
-      />
-    </>
+    <TextExercise
+      micSession={micSession}
+      roundAwards={roundAwards}
+      key={item.id + ':' + round.number}
+      textPicker={
+        <>
+          <TextPickerMenu titles={deck.map((text) => text.title)}>
+            <div className="portal-grid">
+              {deck.map((t, i) => (
+                <button
+                  key={t.id}
+                  data-text-id={t.id}
+                  onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    model.stop();
+                    setIndex(i);
+                  }}
+                >
+                  {t.title}
+                </button>
+              ))}
+            </div>
+          </TextPickerMenu>
+        </>
+      }
+      item={item}
+      taskNumber={index + 1}
+      taskTotal={deck.length}
+      completedTasks={completed.length}
+      model={model}
+      onComplete={() =>
+        setCompleted((ids) =>
+          ids.includes(item.id) ? ids : [...ids, item.id],
+        )
+      }
+      onBack={next}
+      onNext={next}
+    />
   );
 }
 
@@ -187,7 +180,7 @@ function TextPickerMenu({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        <SlidersHorizontal size={17} />
+        <List size={17} />
         <span>Выбрать текст</span>
       </summary>
       <div className="practice-menu-panel">

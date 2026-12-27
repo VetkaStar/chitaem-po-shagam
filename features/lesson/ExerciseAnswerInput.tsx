@@ -59,6 +59,7 @@ export default function ExerciseAnswerInput({
       {mode === 'read' ? (
         <button
           className="pill-button sample"
+          aria-label={stage === 'words' ? 'Послушать образец' : undefined}
           onClick={() =>
             stage === 'letters' &&
             settings.letterMode === 'sounds' &&
@@ -83,7 +84,9 @@ export default function ExerciseAnswerInput({
                 ? 'Послушать звук'
                 : 'Как произнести звук'
               : 'Послушать название'
-            : 'Послушать образец'}
+            : stage === 'words'
+              ? <><span className="label-long">Послушать образец</span><span className="label-short">Послушать</span></>
+              : 'Послушать образец'}
         </button>
       ) : picture && settings.pictureMode === 'letters' ? (
         <LetterSlots

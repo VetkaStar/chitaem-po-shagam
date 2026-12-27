@@ -30,6 +30,7 @@ export function createVoiceHandler(context: {
     recognition.current?.setEnabled?.(false);
     speechEpoch.current++;
     const token = speechEpoch.current;
+    context.onSpeechStatus?.('');
     if (!settings.sound) {
       releaseSoon();
       return;
@@ -47,14 +48,18 @@ export function createVoiceHandler(context: {
         if (speechEpoch.current !== token) return;
         speakPiper(text, {
           slow: settings.slow,
-        rate: settings.narrationRate,
+          rate: settings.narrationRate,
           narrator: settings.narrator,
-          onStatus: context.onSpeechStatus,
+          onStatus: (value) => {
+            if (speechEpoch.current === token) context.onSpeechStatus?.(value);
+          },
           onEnd: () => {
+            if (speechEpoch.current !== token) return;
             finish();
             context.onSpeechStatus?.('');
           },
           onError: (error) => {
+            if (speechEpoch.current !== token) return;
             finish();
             context.onSpeechStatus?.(`Озвучка недоступна: ${error.message}`);
           },
@@ -81,9 +86,13 @@ export function createVoiceHandler(context: {
       return;
     }
     setSpeaking(true);
-    u.onend = u.onerror = () => {
+    u.onstart = () => {
+      if (speechEpoch.current === token) context.onSpeechStatus?.('Воспроизведение…');
+    };
+    u.onend = u.onerror = (event: SpeechSynthesisEvent) => {
       if (speechEpoch.current !== token) return;
       setSpeaking(false);
+      context.onSpeechStatus?.(event?.type === 'error' ? 'Озвучка недоступна' : '');
       setCooldown(true);
       releaseSoon(450);
     };

@@ -82,7 +82,8 @@ export function useLesson() {
     [supported, setSupported] = useState(false),
     [consent, setConsent] = useState(false),
     [heard, setHeard] = useState(''),
-    [speaking, setSpeaking] = useState(false);
+    [speaking, setSpeaking] = useState(false),
+    [narrationStatus, setNarrationStatus] = useState('');
   const [loadingSpeech, setLoadingSpeech] = useState(false),
     [micLevel, setMicLevel] = useState(0),
     [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]),
@@ -205,6 +206,7 @@ export function useLesson() {
               : 'Напечатай слово';
   function stop() {
     stopPiperSpeech();
+    setNarrationStatus('');
     slowAttempt.current.reset();
     setSpeechPreview(0);
     setSpeechProgress(0);
@@ -397,8 +399,13 @@ export function useLesson() {
       setCooldown(false);
     }, delay);
   }
+  useEffect(() => {
+    if (speaking || !narrationStatus) return;
+    const timer = window.setTimeout(() => setNarrationStatus(''), 8000);
+    return () => window.clearTimeout(timer);
+  }, [speaking, narrationStatus]);
   const speak = createVoiceHandler({
-    onSpeechStatus: setAttemptStatus,
+    onSpeechStatus: setNarrationStatus,
     setCooldown,
     recognition,
     speechEpoch,
@@ -1053,6 +1060,7 @@ export function useLesson() {
     count,
     task,
     speaking,
+    narrationStatus,
     done,
     flyCards,
     picture,

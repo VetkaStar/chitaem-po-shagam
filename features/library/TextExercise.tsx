@@ -11,6 +11,7 @@ import {
   useIllustrationPreload,
 } from '@/components/use-illustration-preload';
 import ExerciseHeader from '@/components/exercise-header';
+import CompletionCelebration from '@/components/completion-celebration';
 import PracticeMenu from '@/components/practice-menu';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -1016,7 +1017,7 @@ export default function TextExercise({
                               </button>
                             )}
                             <p className="muted">
-                              Регистр и знаки препинания пока не проверяем.
+                              Регистр и пунктуацию не проверяем.
                             </p>
                           </>
                         )}
@@ -1061,8 +1062,10 @@ export default function TextExercise({
                 </div>
               </div>
               {done && (
-                <div className="text-success" role="status">
-                  ⭐ Молодец! Задание выполнено. ⭐
+                <div className="completion text-success" role="status">
+                  <CompletionCelebration motion={model.settings.motion} />
+                  <h2>Задание выполнено!</h2>
+                  <p>{item.title}</p>
                 </div>
               )}
               {!done &&
@@ -1083,7 +1086,7 @@ export default function TextExercise({
                   </div>
                 )}
             </TaskCardBody>
-            <div className="exercise-footer task-card-actions">
+            <div className="task-card-actions">
               <button className="text-button" onClick={repeatExercise}>
                 <RotateCcw size={16} />
                 Повторить задание

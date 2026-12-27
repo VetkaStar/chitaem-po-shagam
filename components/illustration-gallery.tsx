@@ -14,11 +14,13 @@ const variants: IllustrationVariant[] = ['main', 'alternate', 'context'];
 /** One fixed-size frame for all variants; context can also be requested by answer help. */
 export default function IllustrationGallery({
   assetId,
+  compact = false,
   concealAnswer = false,
   context = false,
   onContextChange,
 }: {
   assetId: IllustrationId;
+  compact?: boolean;
   concealAnswer?: boolean;
   context?: boolean;
   onContextChange?: (value: boolean) => void;
@@ -50,13 +52,15 @@ export default function IllustrationGallery({
         decoding="async"
       />
       {availableVariants.length > 1 && <div className="illustration-navigation">
-        <span className="illustration-position" aria-live="polite">
+        <span className={compact ? 'ui-visually-hidden' : 'illustration-position'} aria-live="polite">
           Картинка {index + 1} из {availableVariants.length}
           {variant === 'context' ? ' · в окружении' : ''}
         </span>
         <button
           type="button"
           className="text-button"
+          aria-label="Посмотреть другую картинку"
+          title={compact ? 'Посмотреть другую картинку' : undefined}
           onClick={() => {
             const next = availableVariants[(index + 1) % availableVariants.length];
             setSelected(next);
@@ -64,7 +68,7 @@ export default function IllustrationGallery({
           }}
         >
           <RefreshCw size={15} aria-hidden="true" />
-          Посмотреть другую картинку
+          {compact ? <span>{index + 1} / {availableVariants.length}</span> : 'Посмотреть другую картинку'}
         </button>
       </div>}
     </div>

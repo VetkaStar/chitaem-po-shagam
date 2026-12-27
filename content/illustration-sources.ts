@@ -1,7 +1,9 @@
 import { nextIllustrationSources, nextStorySources } from './next-illustration-sources';
 import { pilotIllustrationSources } from './illustrations-pilot-sources';
+import { bankIllustrationSources } from './word-bank-illustrations';
 export const illustrationSources: Record<string, string> = {
   ...pilotIllustrationSources,
+  ...bankIllustrationSources,
   ...nextIllustrationSources,
   ...nextStorySources,
   'illustrations/reviewed-120/picture-01-alternate.webp':

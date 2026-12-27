@@ -1,5 +1,4 @@
 'use client';
-import CompletionCelebration from './completion-celebration';
 import { useState, useEffect, useRef } from 'react';
 import { pairDeck, pairGrid } from '@/lib/rest-games';
 
@@ -48,7 +47,6 @@ export default function MatchPairs({ motion = true }: { motion?: boolean }) {
   const grid = pairGrid(amount);
   return (
     <div className="match-pairs">
-      <CompletionCelebration done={done} motion={motion} />
       <div className="game-controls">
         <label>
           Игра{' '}
@@ -95,7 +93,7 @@ export default function MatchPairs({ motion = true }: { motion?: boolean }) {
           </select>
         </label>
       </div>
-      <p role="status">
+      <p role="status" className={done && motion ? 'completion-game' : undefined}>
         {done
           ? 'Все пары нашлись! Молодец!'
           : `Найди две одинаковые картинки. Найдено ${matched.length / 2} из ${amount} пар.`}

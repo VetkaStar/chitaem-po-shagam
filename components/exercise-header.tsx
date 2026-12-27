@@ -1,4 +1,6 @@
 import { Leaf, Volume2 } from 'lucide-react';
+import { useContext } from 'react';
+import { NarrationLabel } from './narration-status';
 
 /** Task counter, one bar per task and the rest reminder. */
 export default function ExerciseHeader({
@@ -20,10 +22,13 @@ export default function ExerciseHeader({
   speaking?: boolean;
   onSpeak?: () => void;
 }) {
+  const narration = useContext(NarrationLabel);
+  const indicator = narration && <span className="narration-label" aria-hidden="true">{narration}</span>;
   return (
     <div className="exercise-top" data-number={number}>
       <span className="exercise-count">
         {label ?? `Задание ${number} из ${total}`}
+        {indicator}
       </span>
       <div
         className="lesson-bars"
@@ -46,6 +51,7 @@ export default function ExerciseHeader({
         <span className="exercise-rest">
           <Leaf size={15} aria-hidden="true" />
           {rest}
+          {indicator}
         </span>
       )}
       {sound && onSpeak && (

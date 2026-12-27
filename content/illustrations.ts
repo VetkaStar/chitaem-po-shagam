@@ -1,9 +1,36 @@
-// Imported from the user-reviewed archive. Paths are relative for GitHub Pages.
+// The original archive and additional word sets use relative paths for GitHub Pages.
 import { nextIllustrations, nextWordIllustrations } from './next-illustrations';
 import { pilotIllustrations, pilotWordIllustrations, pilotTextIllustrations } from './illustrations-pilot';
+import { bankPictures, bankWordIllustrations } from './word-bank-illustrations';
+
+type WordFrame = { src: string; alt: string };
+type WordPictures = {
+  target: string;
+  main: WordFrame;
+  alternate?: WordFrame;
+  context?: WordFrame;
+};
+function wordPictures({ target, main, alternate, context }: WordPictures) {
+  const frame = (picture: WordFrame) => ({ ...picture, width: 320, height: 320 });
+  const primary = frame(main);
+  // The gallery deduplicates by source. Context help can also show the single frame.
+  return {
+    target,
+    variants: {
+      main: primary,
+      alternate: alternate ? frame(alternate) : primary,
+      context: context ? frame(context) : primary,
+    },
+  };
+}
+const bankIllustrations = Object.fromEntries(
+  Object.entries<WordPictures>(bankPictures).map(([id, word]) => [id, wordPictures(word)]),
+) as Record<keyof typeof bankPictures, ReturnType<typeof wordPictures>>;
+
 export const illustrations = {
   ...nextIllustrations,
   ...pilotIllustrations,
+  ...bankIllustrations,
   'picture-01': {
     target: 'дом',
     variants: {
@@ -1483,6 +1510,7 @@ export type IllustrationVariant = 'main' | 'alternate' | 'context';
 export const wordIllustrations: Record<string, IllustrationId> = {
   ...nextWordIllustrations,
   ...pilotWordIllustrations,
+  ...bankWordIllustrations,
   ВОДА: 'word-23',
   СОМ: 'word-24',
   ШАР: 'word-25',

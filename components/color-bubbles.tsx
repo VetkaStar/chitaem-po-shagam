@@ -1,5 +1,4 @@
 'use client';
-import CompletionCelebration from './completion-celebration';
 import { useEffect, useRef, useState } from 'react';
 import { bubbleSymbols, type VisionMode } from '@/lib/vision';
 import { bubbleRound, bubbleChoice, bubbleGrid } from '@/lib/rest-games';
@@ -120,7 +119,6 @@ export default function ColorBubbles({
   const grid = bubbleGrid(board.length);
   return (
     <div className="color-bubbles">
-      <CompletionCelebration done={done} motion={motion} />
       <div className="game-controls">
         <label>
           Игра{' '}
@@ -187,7 +185,7 @@ export default function ColorBubbles({
             aria-hidden
           />
         )}
-        <p>{task}</p>
+        <p className={done && motion ? 'completion-game' : undefined}>{task}</p>
         {sound && (
           <button
             aria-label="Озвучить задание с пузырями"
@@ -217,7 +215,7 @@ export default function ColorBubbles({
       </div>
       <p role="status" className="bubble-response">
         {done
-          ? 'Все пузырьки лопнули! Можно сыграть ещё или вернуться к чтению.'
+          ? 'Можно сыграть ещё или вернуться к чтению.'
           : message ||
             (symbols
               ? 'Ищи такой же знак, как на образце. Цвет можно не различать.'

@@ -3,7 +3,7 @@
 import TaskCardBody from '@/features/lesson/TaskCardBody';
 import { FreeExposureFrame } from '../free-practice/FreeExposureFrame';
 import { useEffect, useRef, useState } from 'react';
-import { Image as ImageIcon, RotateCcw, Star, Volume2, X } from 'lucide-react';
+import { Image as ImageIcon, Star, Volume2, X } from 'lucide-react';
 import { useIllustrationPreload } from '@/components/use-illustration-preload';
 import TaskInstruction from '@/components/task-instruction';
 import CompletionCelebration from '@/components/completion-celebration';
@@ -11,7 +11,7 @@ import AutoAdvance from '@/components/auto-advance';
 import IllustrationGallery from '@/components/illustration-gallery';
 import ExerciseHeader from '@/components/exercise-header';
 import { wordIllustrations } from '@/content/illustrations';
-import { wordEntry, wordParts } from '@/content/word-bank';
+import { wordParts } from '@/content/word-bank';
 import { availableBridges } from '@/content/word-bridges';
 import { levels } from '@/lib/learning';
 import { useFreeExposure } from '@/features/free-practice/use-free-exposure';
@@ -88,8 +88,8 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
   const pictureKey = `${model.sessionId}-${model.repeatEpoch}-${target}-${index}`;
   const [pictureOpenFor, setPictureOpenFor] = useState<string | null>(null);
   const showWordPicture = pictureOpenFor === pictureKey;
-  useIllustrationPreload(wordIllustrations[target]);
-  const entry = wordEntry(target);
+  const wordPicture = wordIllustrations[target];
+  useIllustrationPreload(wordPicture);
   const parts = wordParts(target);
   const displayWord = model.showParts ? parts.join('·') : target;
   const wordRead = stage === 'words' && mode === 'read';
@@ -131,7 +131,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
         : mode === 'read'
           ? stage === 'syllables'
             ? 'Прочитай слог в микрофон или проверь вместе со взрослым.'
-            : 'Включи микрофон и читай в своём темпе. Можно нажать на слог и продолжать с него или прочитать слово целиком.'
+            : 'Если трудно, читай по слогам.'
           : 'Введи ответ и нажми «Проверить» или Enter.';
   const restLabel = settings.breakMinutes
     ? `Отдых через ${settings.breakMinutes} ${plural(settings.breakMinutes, ['минуту', 'минуты', 'минут'])}`
@@ -238,13 +238,12 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
   );
   return (
     <FreeExposureFrame ready={exposure.ready} blocker={exposure.blocker}>
-      <CompletionCelebration done={done && !model.skippedCount} motion={settings.motion} />
       <div
         className={'exercise task-card ' + feedback.kind}
         data-stage={stage}
         data-mode={mode}
         data-word-picture={wordRead && showWordPicture}
-        data-word-picture-layout={wordRead && !!(entry?.icon || wordIllustrations[target])}
+        data-word-picture-layout={wordRead && !!wordPicture}
         data-word-picture-motion={settings.motion}
         data-family-picker={!!model.selectFamily && ((stage === 'syllables' && mode === 'read') || !!model.family)}
       >
@@ -265,25 +264,24 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                 availableFamilies: model.availableFamilies, selectFamily: model.selectFamily }} />
             )}
           {done ? (
-            <div className="completion">
+            <div className="completion" role="status">
+              <CompletionCelebration motion={settings.motion} review={!!model.skippedCount} />
               {model.skippedCount ? (
                 <>
-                  <RotateCcw size={48} aria-hidden="true" />
                   <h2>Повторим пропущенное?</h2>
                   <p>Выполнено {count - model.skippedCount} из {count}. Пропущено {model.skippedCount}.</p>
                 </>
               ) : (
                 <>
-                  <Star className="completion-star" aria-hidden="true" />
                   <h2>Ты позанимался. Здорово!</h2>
-                  <p>Выполнено {count} из {count}. Теперь можно отдохнуть.</p>
+                  <p>
+                    Выполнено {count} из {count}.{' '}
+                    {stage === 'words' && !model.family && mode !== 'fly' &&
+                    pool.length <= settings.length && settings.unit < levels.length - 1
+                      ? 'Дальше будут новые слова.'
+                      : 'Теперь можно отдохнуть.'}
+                  </p>
                 </>
-              )}
-              {stage === 'words' && !model.family && !model.skippedCount &&
-                mode !== 'fly' && pool.length <= settings.length && settings.unit < levels.length - 1 && (
-                <p>
-                  Дальше будут новые слова.
-                </p>
               )}
             </div>
           ) : (
@@ -296,7 +294,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                   {settings.sound && (
                     <button
                       className="speak-button"
-                      onClick={() => speak(displayedTask)}
+                      onClick={() => speak(wordRead ? `${displayedTask}. ${instruction}` : displayedTask)}
                       disabled={speaking}
                       aria-label="Озвучить задание"
                     >
@@ -307,25 +305,18 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                 </div>
                 <TaskInstruction
                   text={instruction}
-                  sound={settings.sound}
+                  sound={settings.sound && !wordRead}
                   speak={speak}
                 />
-                {wordRead && (entry?.icon || wordIllustrations[target]) && (
+                {wordRead && wordPicture && (
                   <div className="word-picture-slot" aria-hidden={!showWordPicture}>
-                    {showWordPicture && (wordIllustrations[target] ? (
+                    {showWordPicture && (
                       <IllustrationGallery
                         key={`${target}-${index}`}
-                        assetId={wordIllustrations[target]}
+                        assetId={wordPicture}
+                        compact
                       />
-                    ) : (
-                      <div
-                        className="word-picture"
-                        role="img"
-                        aria-label={target}
-                      >
-                        {entry?.icon}
-                      </div>
-                    ))}
+                    )}
                   </div>
                 )}
                 <ExerciseMaterial
@@ -398,18 +389,18 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                 )}
                 {mode === 'read' ? (
                   <div className="material-tools">
-                    {wordRead && (entry?.icon || wordIllustrations[target]) && (
+                    {wordRead && wordPicture && (
                       <button
                         className="pill-button"
                         aria-pressed={showWordPicture}
+                        aria-label={showWordPicture ? 'Скрыть картинку' : 'Показать картинку'}
                         onClick={() =>
                           setPictureOpenFor(showWordPicture ? null : pictureKey)
                         }
                       >
                         <ImageIcon size={16} />
-                        {showWordPicture
-                          ? 'Скрыть картинку'
-                          : 'Показать картинку'}
+                        <span className="label-long">{showWordPicture ? 'Скрыть картинку' : 'Показать картинку'}</span>
+                        <span className="label-short">Картинка</span>
                       </button>
                     )}
                     {wordRead &&
@@ -419,9 +410,11 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                       parts.length > 1 && (
                         <button
                           className="pill-button"
+                          aria-label="Помоги прочитать по слогам"
                           onClick={() => model.setPartsHelp(true)}
                         >
-                          Помоги прочитать по слогам
+                          <span className="label-long">Прочитать по слогам</span>
+                          <span className="label-short">По слогам</span>
                         </button>
                       )}
                     {answerInput}

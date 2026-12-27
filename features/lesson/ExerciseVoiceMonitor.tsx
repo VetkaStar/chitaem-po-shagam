@@ -29,12 +29,6 @@ export default function ExerciseVoiceMonitor({
 }) {
   return (
     <>
-      {(!lessonMic || mode !== 'read') &&
-        (speaking || attemptStatus.startsWith('Озвучка')) && (
-          <p className="voice-status" role="status">
-            {attemptStatus || 'Готовлю озвучку…'}
-          </p>
-        )}
       {mode === 'read' && lessonMic && (
         <div
           data-error={

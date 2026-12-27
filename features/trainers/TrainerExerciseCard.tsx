@@ -2,9 +2,11 @@ import TaskCardBody from '@/features/lesson/TaskCardBody';
 import AutoAdvance from '../../components/auto-advance';
 import NextExerciseButton from '../../components/next-exercise-button';
 import FeedbackMessage from '../../components/feedback-message';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  ArrowDown,
+  ArrowUp,
   HelpCircle,
   RotateCcw,
   Volume2,
@@ -63,12 +65,42 @@ export default function TrainerExerciseCard({
   onRepeat,
 }: TrainerExerciseCardProps) {
   const nextButton = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const previousScroll = useRef(0);
+  const [scrollDirection, setScrollDirection] = useState<'up' | 'down' | null>(null);
   const [stopped, setStopped] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (result && !busy) nextButton.current?.focus({ preventScroll: true });
   }, [result, busy]);
   const [revision, setRevision] = useState(0);
+  useLayoutEffect(() => {
+    const body = card.current?.querySelector('.task-card-body');
+    if (!body) return;
+    body.scrollTop = hintOpen || result ? 0 : previousScroll.current;
+    if (!hintOpen) previousScroll.current = 0;
+  }, [hintOpen, result, revision, view.optionsRevealed, view.readingStageFinished, view.transformText]);
+  useLayoutEffect(() => {
+    const body = card.current?.querySelector('.task-card-body');
+    const material = card.current?.querySelector('.task-card-material');
+    if (!body || !material || result || hintOpen) {
+      setScrollDirection(null);
+      return;
+    }
+    const measure = () => {
+      const end = body.scrollHeight - body.clientHeight;
+      setScrollDirection(end < 12 ? null : body.scrollTop < end - 4 ? 'down' : 'up');
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    observer.observe(material);
+    body.addEventListener('scroll', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      body.removeEventListener('scroll', measure);
+    };
+  }, [result, hintOpen]);
   const { title, placeholder, textMaterial } = exerciseLabels(
     section,
     view.taskKind,
@@ -108,6 +140,9 @@ export default function TrainerExerciseCard({
     });
   return (
     <section
+      ref={card}
+      data-trainer-kind={view.taskKind}
+      data-trainer-result={result}
       className={
         'exercise task-card trainer-exercise ' +
         (section === 'syllables' ? 'syllable-parts-exercise ' : '') +
@@ -180,28 +215,32 @@ export default function TrainerExerciseCard({
                 ))}
           </div>
           {sound && (
-            <div className="material-tools">
+            <div className="material-tools trainer-sample">
               <button
                 type="button"
                 className="pill-button sample"
+                aria-label="Послушать образец"
+                title="Послушать образец"
                 disabled={busy}
                 onClick={materialAudio}
               >
-                <Volume2 size={16} /> Послушать образец
+                <Volume2 size={16} /> <span>Послушать образец</span>
               </button>
             </div>
           )}
           {!result && view.canShowIllustration && !view.illustration && (
-            <div className="material-tools">
+            <div className="material-tools trainer-popup">
               <button
                 type="button"
                 className="pill-button"
+                aria-label="Показать картинку"
+                title="Показать картинку"
                 disabled={busy}
                 onClick={() =>
                   act(() => controller.illustration(view.instanceId))
                 }
               >
-                <Image size={16} /> Показать картинку
+                <Image size={16} /> <span>Показать картинку</span>
               </button>
             </div>
           )}
@@ -222,7 +261,7 @@ export default function TrainerExerciseCard({
               compactAudio
               compactControls
               compositionPlaceholder={
-                section === 'syllables' ? 'Твой слог' : placeholder
+                section === 'syllables' ? 'Твой слог' : section === 'words' ? 'Твоё слово' : placeholder
               }
               submitLabel="Проверить · Enter"
               onSubmit={submit}
@@ -334,8 +373,10 @@ export default function TrainerExerciseCard({
         <button
           type="button"
           className="dock-side"
+          aria-label="Повторить задание"
           disabled={busy}
           onClick={() => {
+            previousScroll.current = 0;
             setHintOpen(false);
             model.stop();
             if (result) {
@@ -345,7 +386,8 @@ export default function TrainerExerciseCard({
             setRevision((value) => value + 1);
           }}
         >
-          <RotateCcw size={16} /> Повторить задание
+          <RotateCcw size={16} /> <span className="label-long">Повторить задание</span>
+          <span className="label-short">Повторить</span>
         </button>
         {!result && (
           <button
@@ -356,16 +398,32 @@ export default function TrainerExerciseCard({
             }
             onClick={() => {
               if (hintOpen) setHintOpen(false);
-              else
+              else {
+                previousScroll.current = card.current?.querySelector('.task-card-body')?.scrollTop ?? 0;
                 act(async () => {
                   if (view.canRequestHint)
                     await controller.hint(view.hints.length);
                   setHintOpen(true);
                 });
+              }
             }}
           >
             <HelpCircle size={16} />{' '}
             {hintOpen ? 'Скрыть подсказку' : 'Подсказка'}
+          </button>
+        )}
+        {scrollDirection && (
+          <button
+            type="button"
+            className="link-button trainer-scroll"
+            onClick={() => {
+              const body = card.current?.querySelector('.task-card-body');
+              if (!body) return;
+              body.scrollTop = scrollDirection === 'up' ? 0 : body.scrollTop + body.clientHeight * 0.8;
+            }}
+          >
+            {scrollDirection === 'up' ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+            {scrollDirection === 'up' ? 'К началу' : 'Ниже'}
           </button>
         )}
         {!result && (

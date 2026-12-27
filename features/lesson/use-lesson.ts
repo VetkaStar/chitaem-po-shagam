@@ -9,7 +9,7 @@ import { restoreLessonProgress } from './lesson-storage';
 
 import { createSpeechHandler } from './lesson-speech-actions';
 import { createAnswerHandler } from './lesson-answer-actions';
-import { createCatchHandler } from './lesson-catch-actions';
+import { createCatchHandler, refillLane, type FlyCard } from './lesson-catch-actions';
 import { createVoiceHandler } from './lesson-voice-actions';
 import { stopPiperSpeech } from '../../lib/piper-speech';
 import { createReportExporter } from './lesson-report';
@@ -20,7 +20,7 @@ import { useRestSchedule } from './use-rest-schedule';
 import { freshWordDeck, wordParts } from '@/content/word-bank';
 import { availableFamilies, familyForTopic } from '@/content/word-families';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { levels, pictures, breaks } from '@/lib/learning';
+import { levels, pictures, breaks, checkTyped } from '@/lib/learning';
 import { wordPool, makeDeck } from '@/lib/session';
 import { SlowReadingAttempt, advanceFinalReading } from '@/lib/slow-reading';
 import { findTypo, type TypoHint } from '@/lib/typo';
@@ -95,9 +95,7 @@ export function useLesson() {
     [cooldown, setCooldown] = useState(false),
     [mistakes, setMistakes] = useState(0),
     [spectrum, setSpectrum] = useState<number[]>(Array(12).fill(0));
-  const [flyCards, setFlyCards] = useState<
-      { id: number; text: string; caught: boolean }[]
-    >([]),
+  const [flyCards, setFlyCards] = useState<FlyCard[]>([]),
     [flyInputStatus, setFlyInputStatus] = useState('');
   const flyNext = useRef(3),
     caughtIds = useRef(new Set<number>());
@@ -499,7 +497,7 @@ export function useLesson() {
       setAttemptStatus(
         slowAttempt.current.progress
           ? 'Начало услышано. Продолжай, я жду.'
-          : 'Попытка услышана, но слово пока не распознано. Попробуй ещё раз или послушай образец.',
+          : 'Не расслышал. Попробуй ещё раз или послушай образец.',
       );
     }
   };
@@ -727,35 +725,45 @@ export function useLesson() {
   useEffect(() => {
     if (mode !== 'fly' || done) return;
     caughtIds.current.clear();
-    flyNext.current = 3;
-    setFlyCards(
-      Array.from({ length: 3 }, (_, i) => ({
-        id: i,
-        text: (deck.length ? deck : pool)[i % (deck.length || pool.length)],
-        caught: false,
-      })),
-    );
+    // Keep a spare for the next flight when a beginner topic has only
+    // two or three distinct cards. Never fill the board with duplicates.
+    const laneCount = Math.min(3, Math.max(1, pool.length - 1));
+    const first = [...new Set([...deck, ...pool])].slice(0, laneCount);
+    setFlyCards(first.map((text) => ({ id: flyNext.current++, text, caught: false })));
     setFlyInputStatus('Напечатай любую карточку, которую видишь.');
   }, [mode, stage, settings.unit, done, deck, pool]);
+  function flyPast(card: FlyCard) {
+    if (mode !== 'fly' || done || card.caught || caughtIds.current.has(card.id)) return;
+    if (checkTyped(answer, card.text)) {
+      setAnswer('');
+      setFlyInputStatus('Карточка уплыла. Лови следующую!');
+    }
+    const id = flyNext.current++;
+    const random = Math.random();
+    setFlyCards((cards) => refillLane(cards, card, id, pool, random));
+  }
   useEffect(() => {
     if (mode !== 'fly' || paused || rest || parent || done) return;
     const caught = flyCards.filter((c) => c.caught);
     if (!caught.length) return;
     const t = setTimeout(() => {
-      setFlyCards((cards) =>
-        cards.map((c) => {
-          if (!caught.some((x) => x.id === c.id)) return c;
-          const id = flyNext.current++;
-          return {
-            id,
-            text: pool[Math.floor(Math.random() * pool.length)],
-            caught: false,
-          };
-        }),
-      );
+      for (const card of caught) {
+        const id = flyNext.current++;
+        const random = Math.random();
+        setFlyCards((cards) => refillLane(cards, card, id, pool, random));
+      }
     }, 1000);
     return () => clearTimeout(t);
   }, [flyCards, mode, paused, rest, parent, done, pool]);
+  function otherCards() {
+    const current = new Set(flyCards.map((card) => card.text));
+    const others = pool.filter((word) => !current.has(word));
+    const size = flyCards.length;
+    const next = makeDeck(others.length >= size ? others : pool, size);
+    setFlyCards(next.map((text) => ({ id: flyNext.current++, text, caught: false })));
+    setAnswer('');
+    setFlyInputStatus('Лови новые!');
+  }
   const catchCard = createCatchHandler({
     stage,
     mode,
@@ -834,13 +842,7 @@ export function useLesson() {
     setRepeatEpoch((n) => n + 1);
     if (mode === 'fly') {
       caughtIds.current.clear();
-      setFlyCards((cards) =>
-        cards.map((card) => ({
-          ...card,
-          id: flyNext.current++,
-          caught: false,
-        })),
-      );
+      setFlyCards(flyCards.map(({ text }) => ({ id: flyNext.current++, text, caught: false })));
       setFlyInputStatus('Попробуй эти карточки ещё раз.');
     }
   }
@@ -1097,10 +1099,9 @@ export function useLesson() {
     setHint,
     setMistakes,
     record,
-    setFlyCards,
-    flyNext,
+    flyPast,
+    otherCards,
     pool,
-    setFlyInputStatus,
   };
 }
 export type LessonModel = ReturnType<typeof useLesson>;

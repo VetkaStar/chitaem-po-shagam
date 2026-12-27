@@ -7,7 +7,8 @@ import { Check } from 'lucide-react';
 import IllustrationGallery from '@/components/illustration-gallery';
 import { wordIllustrations } from '@/content/illustrations';
 
-import type { Dispatch, SetStateAction } from 'react';
+import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import type { FlyCard } from './lesson-catch-actions';
 import type { Stage, Mode, Settings, Feedback } from './config';
 
 import type { ExerciseModel } from './exercise-types';
@@ -34,7 +35,7 @@ export default function ExerciseMaterial({
 }: {
   mode: Mode;
   settings: Settings;
-  flyCards: { id: number; text: string; caught: boolean }[];
+  flyCards: FlyCard[];
   paused: boolean;
   parent: boolean;
   rest: boolean;
@@ -55,26 +56,42 @@ export default function ExerciseMaterial({
   displayWord: string;
   mistakes: number;
 }) {
+  const track = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Changing duration mid-flight would jump to a different position.
+    for (const token of track.current?.querySelectorAll('.catch-token') ?? []) {
+      for (const animation of token.getAnimations())
+        animation.updatePlaybackRate(settings.flySpeed);
+    }
+  }, [settings.flySpeed, settings.motion, flyCards, mode]);
   return (
     <>
       {mode === 'fly' ? (
         <div
+          ref={track}
           className={'catch-game ' + (!settings.motion ? 'still' : '')}
           aria-label="Дорожки с карточками"
         >
-          <div className="catch-instruction">Можно ловить в любом порядке</div>
+          <div className="catch-instruction">
+            {flyCards.length > 1 ? 'Можно ловить в любом порядке' : 'Поймай карточку'}
+          </div>
           {flyCards.map((card, lane) => (
             <div className="catch-lane" key={lane}>
               <div
                 key={card.id}
                 className={'catch-token ' + (card.caught ? 'caught' : '')}
                 data-token={card.text}
+                data-long={card.text.length > 7}
                 data-lane={lane}
-                data-speed={settings.flySpeed}
+                data-incoming={card.incoming}
                 data-paused={paused || parent || rest || done}
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget && event.animationName.startsWith('catch-'))
+                    model.flyPast(card);
+                }}
               >
                 {stage === 'letters' ? (
-                  <LetterDisplay letter={card.text} settings={settings} />
+                  <LetterDisplay letter={card.text} settings={settings} compact />
                 ) : (
                   <span>{card.text}</span>
                 )}

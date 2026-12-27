@@ -1,5 +1,6 @@
 'use client';
 import type { VisionMode } from '@/lib/vision';
+import { plural } from '@/lib/plural';
 import { useEffect, useRef } from 'react';
 export default function LetterSlots({
   target,
@@ -20,7 +21,7 @@ export default function LetterSlots({
 }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   useEffect(() => {
-    if (!disabled) refs.current[0]?.focus();
+    if (!disabled) refs.current[0]?.focus({ preventScroll: true });
   }, [disabled, target]);
   const chars = Array.from(value.padEnd(target.length, ' ')).slice(
     0,
@@ -37,7 +38,17 @@ export default function LetterSlots({
   }
   return (
     <div className="letter-slots">
-      <p>Напиши слово: {target.length} букв.</p>
+      <p aria-live="polite">
+        {attempts < 1 ? <>В слове {target.length} {plural(target.length, ['буква', 'буквы', 'букв'])}.</> : (
+          <>
+            {attempts >= 2 && <>Первая буква — <b>{target[0]}</b>. </>}
+            {vision === 'off'
+              ? 'Красные — гласные, зелёные — согласные.'
+              : 'Двойная линия — гласная, одна — согласная.'}
+            <span className="ui-visually-hidden"> Это подсказка о буквах, не оценка ответа.</span>
+          </>
+        )}
+      </p>
       <div className="slots-row">
         {Array.from(target).map((letter, i) => (
           <input
@@ -86,19 +97,6 @@ export default function LetterSlots({
           />
         ))}
       </div>
-      {attempts >= 1 && (
-        <p className="muted">
-          {vision === 'off'
-            ? 'Красные окошки — гласные, зелёные — согласные.'
-            : 'Двойная линия под окошком — гласная, одна линия — согласная.'}{' '}
-          Это подсказка о буквах, не оценка ответа.
-        </p>
-      )}
-      {attempts >= 2 && (
-        <p>
-          Первая буква — <b>{target[0]}</b>. Продолжай.
-        </p>
-      )}
       <button
         className="check-button"
         disabled={disabled || !value.trim()}

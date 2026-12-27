@@ -51,13 +51,17 @@ export default function LessonSidebar({
     };
   }, [expanded]);
   useEffect(() => {
-    setExpanded(
-      sections.some(
+    // On tablets the submenu floats above the lesson. Only a deliberate
+    // click should open it, including after rotating a phone or tablet.
+    const tablet = window.matchMedia('(min-width: 700px) and (max-width: 1099px)');
+    const sync = () => setExpanded(
+      !tablet.matches && sections.some(
         (section) => section.id === active && section.items.length > 1,
-      )
-        ? active
-        : null,
+      ) ? active : null,
     );
+    sync();
+    tablet.addEventListener('change', sync);
+    return () => tablet.removeEventListener('change', sync);
   }, [active]);
   return (
     <aside
@@ -135,7 +139,11 @@ export default function LessonSidebar({
                         selectedItem === item.id ? 'page' : undefined
                       }
                       disabled={disabled}
-                      onClick={() => onSelect(item.id)}
+                      onClick={() => {
+                        if (window.innerWidth >= 700 && window.innerWidth < 1100)
+                          setExpanded(null);
+                        onSelect(item.id);
+                      }}
                     >
                       {item.title}
                     </button>

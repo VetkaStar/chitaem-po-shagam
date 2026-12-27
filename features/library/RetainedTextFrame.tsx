@@ -15,11 +15,13 @@ export default function RetainedTextFrame({
   ready,
   blocker,
   children,
+  initial,
   className = '',
 }: {
   ready: boolean;
   blocker: ReactNode;
   children: ReactNode;
+  initial?: ReactNode;
   className?: string;
 }) {
   const content = useRef<HTMLDivElement>(null);
@@ -68,7 +70,7 @@ export default function RetainedTextFrame({
         className="retained-text-content free-material-content"
         ref={content}
       >
-        {ready ? children : saved.current}
+        {ready ? children : (saved.current ?? initial)}
       </div>
       {!ready && (noticeTarget ? createPortal(notice, noticeTarget) : notice)}
     </div>

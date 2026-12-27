@@ -20,6 +20,7 @@ import AutoAdvance from '@/components/auto-advance';
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -271,6 +272,13 @@ export default function TextExercise({
   );
   const ready =
     !showingAdditional && exposure.ready && helpExposure.ready && loaded;
+  // On short phones, reveal newly requested help inside the card only.
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const body = noticeTarget?.closest<HTMLElement>('.text-task-body');
+    if (!body || body.scrollHeight <= body.clientHeight) return;
+    body.scrollTop = pictureOpen || message ? body.scrollHeight : 0;
+  }, [noticeTarget, ready, pictureOpen, message, mode]);
   useEffect(() => {
     if (!ready) return;
     if (accepted) nextButton.current?.focus({ preventScroll: true });
@@ -438,17 +446,27 @@ export default function TextExercise({
     if (result.correct) setAccepted(true);
   }
 
-  if (!loaded)
-    return (
-      <div className="exercise task-card" aria-busy="true">
-        <p role="status">Готовим текст…</p>
-      </div>
-    );
+  const questionSource = mode === 'questions' && additional.available && (
+    <QuestionSource
+      selected={showingAdditional}
+      onChange={(selected) => {
+        model.stop();
+        setMic(false);
+        additional.setSelected(selected);
+      }}
+    />
+  );
   return (
     <TextSaveNoticeContext.Provider value={noticeTarget}>
       <RetainedTextFrame
         ready={showingAdditional || ready}
         blocker={!exposure.ready ? exposure.blocker : helpExposure.blocker}
+        initial={
+          <>
+            <div className="text-controls-space" aria-hidden="true" />
+            <div className="exercise task-card text-exercise text-loading" aria-busy="true" />
+          </>
+        }
       >
         <div className="lesson-controls">
           <div
@@ -480,7 +498,9 @@ export default function TextExercise({
               </button>
             ))}
           </div>
-          {!showingAdditional && textPicker}
+          {showingAdditional && textPicker ? (
+            <span className="text-picker-space" aria-hidden="true" />
+          ) : textPicker}
           {!showingAdditional && item.preparation && (
             <details
               className="practice-menu"
@@ -616,18 +636,11 @@ export default function TextExercise({
             </PracticeMenu>
           )}
         </div>
-        {mode === 'questions' && additional.available && (
-          <QuestionSource
-            selected={showingAdditional}
-            onChange={(selected) => {
-              model.stop();
-              setMic(false);
-              additional.setSelected(selected);
-            }}
-          />
-        )}
         {showingAdditional ? (
-          <AdditionalQuestions model={model} />
+          <div className="text-additional">
+            {questionSource}
+            <AdditionalQuestions model={model} />
+          </div>
         ) : (
           <div
             className="exercise task-card text-exercise"
@@ -642,6 +655,7 @@ export default function TextExercise({
               className="task-card-body text-task-body"
               aria-label="Текст и задание"
             >
+              {questionSource}
               <div className="task-card-material" hidden={done}>
                 <div className="text-title-row">
                   <h2 className="spoken-heading">

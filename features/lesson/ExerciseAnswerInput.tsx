@@ -133,10 +133,10 @@ export default function ExerciseAnswerInput({
             disabled={feedback.kind === 'success' || paused || parent || rest}
             placeholder={
               mode === 'fly'
-                ? 'Лови любой!'
+                ? 'Твой ответ'
                 : stage === 'pictures'
                   ? 'Напиши слово'
-                  : 'Напечатай здесь'
+                  : stage === 'words' ? 'Напечатай здесь' : 'Ответ'
             }
             lang="ru"
             autoComplete="off"

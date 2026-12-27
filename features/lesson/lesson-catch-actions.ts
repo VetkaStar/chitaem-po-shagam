@@ -3,6 +3,33 @@ import { breaks, checkTyped } from '@/lib/learning';
 import { Settings, Entry, Stage, Mode } from './config';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
+export type FlyCard = {
+  id: number;
+  text: string;
+  caught: boolean;
+  incoming?: boolean;
+};
+
+/** Refill just the vacated lane. Prefer words absent from the whole board,
+ * including the card which has just left. Small first topics may run out. */
+export function refillLane(
+  cards: FlyCard[],
+  previous: FlyCard,
+  id: number,
+  pool: string[],
+  random: number,
+): FlyCard[] {
+  const lane = cards.findIndex((card) => card.id === previous.id && card.caught === previous.caught);
+  if (lane < 0) return cards;
+  const available = pool.filter((word) => cards.every((card) => card.text !== word));
+  const other = pool.filter((word) => word !== previous.text);
+  const choices = available.length ? available : other.length ? other : pool;
+  const text = choices[Math.floor(random * choices.length)];
+  return cards.map((card, i) =>
+    i === lane ? { id, text, caught: false, incoming: true } : card,
+  );
+}
+
 /** Extracted action: state remains owned by useLesson. */
 export function createCatchHandler(context: {
   stage: Stage;
@@ -11,12 +38,10 @@ export function createCatchHandler(context: {
   paused: boolean;
   rest: boolean;
   done: boolean;
-  flyCards: { id: number; text: string; caught: boolean }[];
+  flyCards: FlyCard[];
   caughtIds: RefObject<Set<number>>;
   setFlyInputStatus: Dispatch<SetStateAction<string>>;
-  setFlyCards: Dispatch<
-    SetStateAction<{ id: number; text: string; caught: boolean }[]>
-  >;
+  setFlyCards: Dispatch<SetStateAction<FlyCard[]>>;
   setAnswer: Dispatch<SetStateAction<string>>;
   setStars: Dispatch<SetStateAction<number>>;
   setHistory: Dispatch<SetStateAction<Entry[]>>;
@@ -66,7 +91,7 @@ export function createCatchHandler(context: {
         !c.caught && !caughtIds.current.has(c.id) && checkTyped(answer, c.text),
     );
     if (!card) {
-      setFlyInputStatus('Найди такой же на дорожке. Можно исправить ответ.');
+      setFlyInputStatus('Такой карточки нет. Посмотри на дорожки.');
       return;
     }
     caughtIds.current.add(card.id);

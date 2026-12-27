@@ -2,9 +2,11 @@ import { names, type Settings } from './config';
 export default function LetterDisplay({
   letter,
   settings,
+  compact = false,
 }: {
   letter: string;
   settings: Pick<Settings, 'letterMode' | 'letterCase' | 'color'>;
+  compact?: boolean;
 }) {
   const lower = letter.toLocaleLowerCase('ru');
   const special: Record<string, string> = {
@@ -40,7 +42,7 @@ export default function LetterDisplay({
       {settings.letterMode === 'alphabet' && (
         <p className="letter-name">
           {/[ЪЬЙ]/.test(letter)
-            ? `Название: ${names[letter].toLowerCase()}`
+            ? `${compact ? '' : 'Название: '}${names[letter].toLowerCase()}`
             : `[${(names[letter] ?? letter).toLowerCase()}]`}
         </p>
       )}

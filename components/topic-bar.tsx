@@ -126,12 +126,14 @@ export default function TopicBar({
             >
               <small>{chipLabel}</small>
               <strong>{current}</strong>
+              <span className="topic-short-title" aria-hidden="true">Тема {unit + 1}</span>
               <ChevronDown size={18} />
             </button>
           ) : (
             <div className="topic-chip-open">
               {chipLabel && <small>{chipLabel}</small>}
               <strong>{current}</strong>
+              <span className="topic-short-title">Картинки</span>
             </div>
           )}
         </div>

@@ -131,7 +131,6 @@ export default function ExerciseActions({
   );
   let right: ReactNode = null;
   let links: ReactNode = null;
-  let note: ReactNode = null;
   if (done) {
     primary = (
       <button className="primary" onClick={onRest}>
@@ -218,12 +217,6 @@ export default function ExerciseActions({
         {skip}
       </>
     );
-    if (!supported)
-      note = (
-        <p className="heard mic-unsupported">
-          Микрофон здесь недоступен. Можно прочитать взрослому.
-        </p>
-      );
   } else {
     primary = (
       <button className="primary" onClick={submit} disabled={!canSubmit}>
@@ -253,7 +246,6 @@ export default function ExerciseActions({
       </div>
       {autoAdvanceStop}
       {links && <div className="task-card-links">{links}</div>}
-      {note}
     </div>
   );
 }

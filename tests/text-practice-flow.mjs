@@ -57,6 +57,7 @@ const React = {
     return ref.current.value;
   },
 };
+React.useLayoutEffect = React.useEffect.bind(React);
 const storage = new Map();
 let uiSpeech = { progress: 0, level: 0, status: 'listening' };
 let speechCallbacks,

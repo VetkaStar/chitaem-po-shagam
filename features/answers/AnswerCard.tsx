@@ -43,7 +43,9 @@ export default function AnswerCard({
   onActivity,
 }: AnswerCardProps) {
   const title = 'Ответь на вопрос';
-  const [hintOpen, setHintOpen] = useState(false);
+  const [help, setHelp] = useState<'hint' | 'picture' | null>(null);
+  const hintOpen = help === 'hint' && view.hints.length > 0;
+  const pictureOpen = help === 'picture' && !!view.illustration;
   const act = (action: () => Promise<unknown>) => {
     if (!busy) void run(action).catch(() => undefined);
   };
@@ -71,13 +73,14 @@ export default function AnswerCard({
     <section
       className="exercise task-card answer-exercise"
       data-section={section}
+      data-long-options={view.options.some((option) => option.text.length > 9)}
       aria-busy={busy}
       onPointerDownCapture={onActivity}
       onKeyDownCapture={onActivity}
     >
       <ExerciseHeader number={number} total={total} completed={completed} />
       <TaskCardBody className="task-card-body" aria-label="Содержимое задания">
-        <div className="task-card-material" data-hint={hintOpen}>
+        <div className="task-card-material" data-hint={hintOpen || pictureOpen}>
           <div className="task-line">
             {sound && instructionSound && (
               <button
@@ -127,10 +130,11 @@ export default function AnswerCard({
               <button
                 type="button"
                 className="pill-button sample"
+                aria-label={answerMaterialLabels[section]}
                 disabled={busy}
                 onClick={playMaterial}
               >
-                <Volume2 size={16} /> {answerMaterialLabels[section]}
+                <Volume2 size={16} /> <span>{answerMaterialLabels[section]}</span>
               </button>
             </div>
           )}
@@ -177,7 +181,7 @@ export default function AnswerCard({
             ))}
           </div>
         )}
-        {view.illustration && (
+        {pictureOpen && view.illustration && (
           <CurriculumIllustration
             asset={view.illustration}
             busy={busy}
@@ -191,29 +195,40 @@ export default function AnswerCard({
         <button
           type="button"
           className="pill-button"
+          aria-pressed={hintOpen}
+          aria-label={hintOpen ? 'Скрыть подсказку' : 'Подсказка'}
           disabled={
             busy || (!hintOpen && !view.canRequestHint && !view.hints.length)
           }
           onClick={() => {
-            if (hintOpen) setHintOpen(false);
+            if (hintOpen) setHelp(null);
             else
               act(async () => {
                 if (view.canRequestHint)
                   await controller.hint(view.hints.length);
-                setHintOpen(true);
+                setHelp('hint');
               });
           }}
         >
-          <HelpCircle size={16} /> {hintOpen ? 'Скрыть подсказку' : 'Подсказка'}
+          <HelpCircle size={16} /> {hintOpen ? 'Скрыть' : 'Подсказка'}
         </button>
-        {view.canShowIllustration && !view.illustration && (
+        {(view.canShowIllustration || view.illustration) && (
           <button
             type="button"
             className="pill-button"
             disabled={busy}
-            onClick={() => act(() => controller.illustration(view.instanceId))}
+            aria-pressed={pictureOpen}
+            aria-label={pictureOpen ? 'Скрыть картинку' : 'Показать картинку'}
+            onClick={() => {
+              if (pictureOpen) setHelp(null);
+              else if (view.illustration) setHelp('picture');
+              else act(async () => {
+                await controller.illustration(view.instanceId);
+                setHelp('picture');
+              });
+            }}
           >
-            <Image size={16} /> Показать картинку
+            <Image size={16} /> {pictureOpen ? 'Скрыть' : 'Картинка'}
           </button>
         )}
         <button

@@ -67,6 +67,24 @@ try {
     await page.getByRole('button', { name: 'Скрыть картинку', exact: true }).click();
     const closed = await geometry();
     assert.deepEqual(closed, before, id + ' layout changed on close');
+    if (viewport.width === 390) {
+      // Check the first painted frames too. Awaiting all CSS transitions masks a flash of oversized text.
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setViewportSize({ width: 320, height: 640 });
+      const gaps = await page.evaluate(async () => {
+        const history = [];
+        for (let frame = 0; frame < 14; frame++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+          const word = rect('.task-card-material .reading-guide');
+          const body = rect('.task-card-body');
+          history.push(Math.min(word.left - body.left, body.right - word.right,
+            word.top - rect('.task-line').bottom, rect('.material-tools').top - word.bottom));
+        }
+        return history;
+      });
+      assert.ok(Math.min(...gaps) >= 3, id + ' word overlapped a control during resize: ' + gaps);
+    }
     if (viewport.width === 2560 && word === 'МАМА') {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.getByRole('button', { name: 'Показать картинку', exact: true }).click();

@@ -63,8 +63,7 @@ export type ExerciseModel = Pick<
   | 'setHint'
   | 'setMistakes'
   | 'record'
-  | 'setFlyCards'
-  | 'flyNext'
+  | 'flyPast'
+  | 'otherCards'
   | 'pool'
-  | 'setFlyInputStatus'
 >;

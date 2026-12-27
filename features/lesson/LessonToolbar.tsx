@@ -30,7 +30,7 @@ export default function LessonToolbar({
               else navigate(stage, v as Mode);
             }}
           >
-            <TabsList className="mode-list">
+            <TabsList className="mode-list practice-modes">
               <TabsTrigger value="read">
                 <Mic /> Читаю
               </TabsTrigger>
@@ -50,7 +50,7 @@ export default function LessonToolbar({
           </Tabs>
         )}
         {stage === 'pictures' && (
-          <div className="mode-list" role="group" aria-label="Режим картинок">
+          <div className="mode-list picture-modes" role="group" aria-label="Режим картинок">
             {(['free', 'letters'] as const).map((value) => (
               <button
                 key={value}

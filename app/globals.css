@@ -1766,7 +1766,8 @@
   box-shadow: none;
   color: var(--ink-2);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
+  transition-property: background-color, color, box-shadow;
   white-space: nowrap;
 }
 .mode-list button:not(:has(svg)) {
@@ -2541,9 +2542,9 @@ section.lesson > * {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  animation: catch-drift 25s linear infinite alternate;
+  animation: catch-drift 22s linear forwards;
 }
-/* Play state also comes from an inline style, so a caught card needs !important to stop. */
+/* Caught cards stay in place until their check mark has been shown. */
 .lesson .catch-token.caught {
   animation-play-state: paused !important;
   border-color: var(--ok-line);
@@ -2562,12 +2563,15 @@ section.lesson > * {
   left: 35%;
 }
 @keyframes catch-drift {
-  from {
-    left: 0;
-  }
-  to {
-    left: calc(100% - 155px);
-  }
+  from { left: 0; }
+  90% { left: 100%; transform: translateX(-100%); }
+  to { left: 100%; transform: none; }
+}
+@keyframes catch-arrive {
+  from { left: 0; transform: translateX(-100%); }
+  10% { left: 0; transform: none; }
+  90% { left: 100%; transform: translateX(-100%); }
+  to { left: 100%; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lesson .catch-token {
@@ -3384,6 +3388,24 @@ button.topic-chip-open:hover {
     grid-area: chip;
     justify-self: center;
   }
+}
+.topic-short-title { display: none; }
+@media (max-width: 449px) {
+  .focus-bar .topic-chip-open :is(strong, small) { display: none; }
+  .focus-bar .topic-short-title {
+    display: block;
+    font-weight: 800;
+    font-size: 13px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  .focus-bar .topic-chip { gap: 3px; padding-inline: 3px; }
+  .focus-bar .topic-chip .speak-button { --size: 32px; }
+}
+@media (max-width: 359px) {
+  .focus-bar .topic-chip-open svg { display: none; }
+  .focus-bar .topic-short-title { font-size: 12px; }
+  .focus-bar .focus-stars { gap: 2px; padding-inline: 4px; }
 }
 @media (max-width: 699px) {
   .focus-bar {
@@ -5701,50 +5723,21 @@ meter::-webkit-meter-optimum-value {
 .pair-grid[data-rows='4'] {
   --pair-rows: 4;
 }
-.lesson .catch-token[data-lane='0'] {
-  animation-delay: -0s;
-}
-.lesson .catch-token[data-lane='0'][data-speed='0.5'] {
-  animation-duration: 44s;
-}
-.lesson .catch-token[data-lane='0'][data-speed='1'] {
-  animation-duration: 22s;
-}
-.lesson .catch-token[data-lane='0'][data-speed='1.5'] {
-  animation-duration: 14.666666666666666s;
-}
-.lesson .catch-token[data-lane='0'][data-speed='2'] {
-  animation-duration: 11s;
-}
+/* Stagger the first exits (22, 19 and 16 seconds at normal speed).
+   Subsequent cards always enter from outside the track. */
 .lesson .catch-token[data-lane='1'] {
-  animation-delay: -5s;
-}
-.lesson .catch-token[data-lane='1'][data-speed='0.5'] {
-  animation-duration: 54s;
-}
-.lesson .catch-token[data-lane='1'][data-speed='1'] {
   animation-duration: 27s;
-}
-.lesson .catch-token[data-lane='1'][data-speed='1.5'] {
-  animation-duration: 18s;
-}
-.lesson .catch-token[data-lane='1'][data-speed='2'] {
-  animation-duration: 13.5s;
+  animation-delay: -8s;
 }
 .lesson .catch-token[data-lane='2'] {
-  animation-delay: -10s;
-}
-.lesson .catch-token[data-lane='2'][data-speed='0.5'] {
-  animation-duration: 64s;
-}
-.lesson .catch-token[data-lane='2'][data-speed='1'] {
   animation-duration: 32s;
+  animation-delay: -16s;
 }
-.lesson .catch-token[data-lane='2'][data-speed='1.5'] {
-  animation-duration: 21.333333333333332s;
-}
-.lesson .catch-token[data-lane='2'][data-speed='2'] {
-  animation-duration: 16s;
+@media (prefers-reduced-motion: no-preference) {
+  .lesson .catch-game:not(.still) .catch-token[data-incoming] {
+    animation-name: catch-arrive;
+    animation-delay: 0s;
+  }
 }
 .color-bubbles .color-bubble[data-index='0'] {
   animation-delay: -0s;
@@ -6839,6 +6832,207 @@ meter::-webkit-meter-optimum-value {
 .trainer-group > .ui-tabs {
   margin-bottom: 16px;
 }
+/* The response can grow as a learner selects pieces. Keep the task and
+   keyboard anchored while the controls beneath them change. */
+.lesson .task-card.trainer-exercise .task-card-body {
+  justify-content: flex-start;
+  overflow-anchor: none;
+}
+.trainer-exercise .task-card-body:has(.hint-box) .hint-box { margin-block: auto; }
+.trainer-exercise .curriculum-answer-form > p,
+.trainer-exercise .curriculum-reading-stage p,
+.trainer-exercise .curriculum-companion p { margin: 0; line-height: 1.35; }
+.trainer-exercise .trainer-response .curriculum-selection {
+  margin: 0;
+  gap: 6px;
+  list-style: none;
+}
+.trainer-exercise .curriculum-selection li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trainer-exercise .curriculum-selection button { flex-shrink: 0; }
+.lesson .task-card.trainer-exercise .trainer-material { animation: none; }
+.trainer-exercise .trainer-response :is(.curriculum-token-bank, .curriculum-actions, .curriculum-options) {
+  margin-block: 4px;
+  gap: 8px;
+}
+.trainer-exercise .curriculum-span-lines { gap: 10px; }
+.trainer-exercise .curriculum-character {
+  font-size: 23px;
+  min-height: 44px;
+  padding: 5px;
+}
+.trainer-exercise .curriculum-answer-form .curriculum-text-input { min-width: 0; }
+.trainer-exercise .trainer-response .curriculum-option { white-space: normal; }
+.trainer-exercise .trainer-response .curriculum-answer-form { gap: 6px; }
+.trainer-exercise .trainer-response .curriculum-answer-form fieldset { margin: 0; }
+.trainer-exercise .curriculum-selection li,
+.trainer-exercise .trainer-response legend { max-width: 100%; }
+.trainer-exercise .trainer-response .curriculum-actions button {
+  min-height: 44px;
+  padding: 6px 12px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.trainer-exercise .trainer-response :is(.curriculum-reading-stage, .curriculum-companion) .curriculum-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.trainer-exercise .curriculum-reading-stage .curriculum-actions button:last-child { grid-column: 1 / -1; }
+.trainer-exercise .trainer-response .curriculum-companion .curriculum-composition {
+  min-height: 42px;
+  padding: 4px;
+  margin-block: 4px;
+}
+/* The same shelf is available before the answer form opens. */
+:root .lesson .trainer-exercise .trainer-response .curriculum-task-renderer > .curriculum-actions > button:only-child,
+:root .lesson .trainer-exercise .trainer-response .curriculum-reading-stage .curriculum-actions > button:last-child {
+  position: absolute;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  min-height: 52px;
+  width: min(340px, calc(100% - 32px));
+  border-radius: 14px;
+  font-weight: 700;
+  background: var(--task-card-action, var(--primary));
+  box-shadow: 0 3px 0 var(--task-card-edge, var(--primary-edge));
+  color: var(--color-primary-foreground, #fff);
+}
+@media (min-width: 700px) {
+  :root .lesson .task-card.trainer-exercise .task-card-actions { justify-content: flex-start; }
+}
+@media (max-width: 699px) {
+  :root .lesson .task-card.trainer-exercise .task-card-actions { grid-template-rows: 44px 44px; }
+  :root .lesson .trainer-exercise .trainer-response .curriculum-task-renderer > .curriculum-actions > button:only-child,
+  :root .lesson .trainer-exercise .trainer-response .curriculum-reading-stage .curriculum-actions > button:last-child {
+    bottom: 120px;
+    min-height: 58px;
+  }
+  :root .lesson .lesson-controls .ui-tabs .mode-list.trainer-mode-list {
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+  :root .lesson .lesson-controls .trainer-mode-list button {
+    min-width: 0;
+    padding: 2px 3px;
+    font-size: 13px;
+    line-height: 1.15;
+    height: auto;
+  }
+  .lesson .lesson-controls .trainer-mode-list button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  :root .lesson .lesson-controls .trainer-mode-list button svg { display: none; }
+}
+@container task-card (max-height: 610px) {
+  .trainer-exercise .trainer-response :is(.curriculum-answer-form > p, .curriculum-reading-stage p, legend, label) {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .trainer-exercise .trainer-response .curriculum-actions button { padding: 4px 6px; font-size: 13px; }
+  .trainer-exercise .trainer-response .curriculum-token-bank button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 22px;
+    padding: 5px 10px;
+  }
+  .trainer-exercise .trainer-response :is(.curriculum-token-bank, .curriculum-actions, .curriculum-options) {
+    margin-block: 0;
+    gap: 6px;
+  }
+  .trainer-exercise .trainer-response .curriculum-token-bank + .curriculum-composition { margin-block: 4px; }
+  .trainer-exercise .trainer-response .curriculum-reading-stage p { margin-bottom: 6px; }
+  .trainer-exercise .trainer-response .curriculum-text-input { padding: 5px 10px; min-height: 44px; }
+  .trainer-exercise .trainer-response .curriculum-options { margin-top: 6px; }
+  .trainer-exercise .trainer-response .curriculum-option { padding: 6px 10px; min-height: 44px; }
+  .trainer-exercise .trainer-response .curriculum-composition { font-size: 18px; overflow-wrap: anywhere; }
+  .trainer-exercise .trainer-response .curriculum-boundary-unit { font-size: 23px; gap: 4px; }
+  .trainer-exercise .trainer-response .curriculum-boundaries { gap: 4px; }
+  .trainer-exercise .trainer-response .curriculum-selection li { font-size: 14px; }
+}
+@container task-card (max-height: 560px) and (min-width: 500px) {
+  .lesson .trainer-exercise:not([data-trainer-result]):not(.syllable-parts-exercise:has(.curriculum-token-bank)) .task-card-material[data-hint='false'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr);
+    gap: 4px 18px;
+    align-items: center;
+  }
+  .trainer-exercise .task-card-material > :is(.task-line, .task-instruction, .trainer-material, .material-tools) { grid-column: 1; }
+  .trainer-exercise:not([data-trainer-result]):not(.syllable-parts-exercise:has(.curriculum-token-bank)) .task-card-material > .trainer-response {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: start;
+  }
+  .trainer-exercise .task-card-material > .curriculum-illustration { grid-column: 1 / -1; }
+  .lesson .trainer-exercise .task-card-material .trainer-text-material { font-size: 21px; line-height: 1.25; }
+  :root .lesson .task-card.trainer-exercise .task-card-material .trainer-material:not(.trainer-text-material) {
+    --size: 40px;
+    font-size: min(var(--size), calc(46cqi / (var(--letters) * .85)));
+  }
+  .trainer-exercise:not(.syllable-parts-exercise) .curriculum-token-bank + .curriculum-composition { margin-block: 6px; }
+  .lesson .trainer-exercise[data-trainer-result]:not(.syllable-parts-exercise[data-trainer-kind='compose']) .task-card-material > .task-instruction { display: none; }
+  .lesson .trainer-exercise .task-card-material .task-line h2 { font-size: 19px; }
+  .lesson .trainer-exercise:not(.syllable-parts-exercise) .task-card-material > .trainer-material { margin-block: 0; }
+  .lesson .trainer-exercise .task-card-material:has(.trainer-popup) .trainer-sample { grid-row: 4; justify-self: start; }
+  .lesson .trainer-exercise .task-card-material:has(.trainer-sample) .trainer-popup { grid-row: 4; justify-self: end; }
+  .lesson .trainer-exercise .task-card-material:has(.trainer-popup) .trainer-sample .sample span { display: none; }
+  .lesson .trainer-exercise[data-trainer-result]:not(.syllable-parts-exercise[data-trainer-kind='compose']) .task-card-material .material-tools { display: none; }
+}
+@container task-card (max-width: 499px) {
+  .lesson .trainer-exercise .task-card-material[data-hint='false'] {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    align-items: center;
+    gap: 5px 3px;
+  }
+  .lesson .trainer-exercise .task-card-material > :is(.task-line, .task-instruction, .trainer-response, .curriculum-illustration, .material-tools:not(.trainer-sample)) { grid-column: 1 / -1; }
+  .lesson .trainer-exercise .task-card-material > .trainer-material {
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+  .lesson .trainer-exercise .task-card-material:has(.trainer-sample) > .trainer-material { grid-column: 1 / 3; }
+  .lesson .trainer-exercise .task-card-material > .trainer-sample { grid-column: 3; }
+  .lesson .trainer-exercise .task-card-material:has(.trainer-popup) .trainer-material { grid-column: 2; }
+  .lesson .trainer-exercise .task-card-material .material-tools.trainer-popup { grid-column: 1; grid-row: 3; }
+  .lesson .trainer-exercise .task-card-material .trainer-sample .sample {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    min-height: 40px;
+  }
+  .trainer-exercise .trainer-sample .sample span, .trainer-exercise .trainer-popup span { display: none; }
+  .lesson .trainer-exercise .task-card-material .trainer-text-material { font-size: 19px; line-height: 1.28; }
+  :root .lesson .task-card.trainer-exercise .task-card-material .trainer-material:not(.trainer-text-material) {
+    --size: 36px;
+    font-size: min(var(--size), calc(68cqi / (var(--letters) * .82)));
+  }
+  .lesson .task-card.trainer-exercise .task-card-material .task-line h2 { font-size: 18px; }
+  .lesson .task-card.trainer-exercise .task-instruction p { font-size: 14px; line-height: 1.25; }
+  .trainer-exercise .trainer-response .curriculum-token-bank ~ .curriculum-actions { display: grid; grid-template-columns: 1.3fr 1fr; }
+  .trainer-exercise .trainer-response .curriculum-selection li { flex-wrap: wrap; justify-content: center; }
+  .lesson .trainer-exercise[data-trainer-result] .task-card-material > .task-instruction { display: none; }
+  .lesson .trainer-exercise .task-card-material .trainer-popup button { width: 40px; min-height: 40px; padding: 0; }
+  .lesson .task-card.trainer-exercise .task-card-actions .trainer-scroll {
+    grid-area: 2 / 1;
+    justify-self: start;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .lesson .task-card.trainer-exercise .task-card-actions .trainer-skip { grid-area: 2 / 2; }
+}
+@container task-card (max-width: 499px) and (max-height: 405px) {
+  .lesson .trainer-exercise[data-trainer-result] .task-card-material > .task-line { display: none; }
+  .lesson .trainer-exercise[data-trainer-result] .task-card-body { gap: 3px; }
+  .lesson .trainer-exercise .task-card-material .task-instruction p { line-height: 1.17; }
+  .lesson .trainer-exercise .task-card-material > .task-line { gap: 5px; }
+  .lesson .trainer-exercise .task-card-material > .task-line .speak-button { --size: 32px; }
+}
 .lesson .question-sources {
   display: flex;
   flex-wrap: wrap;
@@ -7184,6 +7378,42 @@ meter::-webkit-meter-optimum-value {
 /* Permanent task card. A single surface owns the header, scrollable material and
    action shelf. Form submits stay in their native forms and in the durable gate;
    their containing block is the card, outside the scrolling material. */
+/* Keep the width of each mode steady when it becomes selected. The settings
+   button has its own column and must never sit on top of the last tab. */
+@media (max-width: 699px) {
+  .lesson .toolbar > .ui-tabs { min-width: 0; }
+  :root .lesson .toolbar :is(.practice-modes, .picture-modes) {
+    width: 100%;
+    min-width: 0;
+    padding: 3px;
+    gap: 2px;
+  }
+  :root .lesson .toolbar .practice-modes:has(:nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .94fr) minmax(0, 1.32fr);
+  }
+  :root .lesson .toolbar :is(.practice-modes, .picture-modes) button {
+    min-width: 0;
+    padding-inline: 1px;
+    font-size: clamp(12px, 3.65vw, 15px);
+  }
+  :root .lesson .toolbar .picture-modes button {
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+}
+@media (min-width: 700px) {
+  @container task-card (max-width: 750px) {
+    .task-card .task-card-actions :is(.adult-check, .dock-side) .label-long { display: none; }
+    .task-card .task-card-actions :is(.adult-check, .dock-side) .label-short { display: inline; }
+    .task-card .task-card-actions .dock-side { padding-inline: 8px; }
+  }
+}
+@media (max-width: 399px) {
+  .lesson .adult-actions button { padding-inline: 4px; white-space: normal; gap: 3px; font-size: 13px; }
+  .lesson .task-card .adult-check[open] .task-card-adult-panel { left: 4px; right: 4px; padding: 8px; }
+  .lesson .task-card .task-card-links :is(summary, .skip-link) { font-size: 13px; gap: 4px; padding-inline: 2px; }
+}
 :root .lesson .exercise.task-card {
   container: task-card / size;
   position: relative;
@@ -7467,6 +7697,21 @@ meter::-webkit-meter-optimum-value {
 .task-card[data-mode='fly'] .catch-token .letter-display { flex-direction: row; gap: 6px; }
 .task-card[data-mode='fly'] .catch-token .letter-display .reading { line-height: 1; }
 .task-card[data-mode='fly'] .catch-token .letter-name { line-height: 1; font-size: 14px; }
+.lesson .task-card[data-mode='fly'] .catch-game {
+  display: grid;
+  grid-template-rows: auto repeat(3, 40px);
+}
+.lesson .task-card[data-mode='fly'] .catch-token {
+  white-space: nowrap;
+  line-height: 1.2;
+  padding-inline: 5px;
+  gap: 4px;
+}
+.lesson .task-card[data-mode='fly'] .catch-token[data-long='true'] { font-size: 17px; letter-spacing: .01em; }
+.lesson .task-card[data-mode='fly'] .catch-token.caught { font-size: 17px; letter-spacing: .01em; }
+.lesson .task-card[data-mode='fly'] .catch-token.caught svg { width: 16px; height: 16px; }
+.lesson .task-card[data-mode='fly'] .catch-token .letter-name { white-space: normal; font-size: 12px; }
+.lesson .task-card[data-mode='fly'] .catch-token .reading { white-space: nowrap; }
 
 @container task-card (max-height: 600px) and (min-width: 500px) {
   .task-card:is([data-stage='syllables'], [data-stage='letters'], [data-stage='words']) .task-card-material {
@@ -7513,7 +7758,7 @@ meter::-webkit-meter-optimum-value {
   .task-card[data-stage='pictures'] .task-card-material > .illustration-gallery { grid-column: 2; grid-row: 1 / 4; }
   :root .lesson .task-card .task-card-material > .illustration-gallery { display: grid; grid-template-columns: 144px minmax(0,1fr); align-items: center; width: 100%; gap: 8px; }
   .task-card .illustration-gallery .reviewed-illustration { width: 144px; height: 144px; }
-  .task-card.answer-exercise:is([data-section='letters'],[data-section='syllables'],[data-section='words']) .task-card-material { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 16px; align-items: center; }
+  .task-card.answer-exercise:is([data-section='letters'],[data-section='syllables'],[data-section='words']) .task-card-material { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 16px; align-items: center; }
   .task-card.answer-exercise .task-card-material > .task-line { grid-column: 1; grid-row: 1; }
   .task-card.answer-exercise .task-card-material > .task-instruction { grid-column: 1; grid-row: 2; }
   .task-card.answer-exercise .task-card-material > .material-tools { grid-column: 1; grid-row: 3; }
@@ -7523,6 +7768,24 @@ meter::-webkit-meter-optimum-value {
 :root .lesson .task-card .task-card-material .answer-material { --size: 48px; line-height: 1.6; }
 .task-card.answer-exercise .curriculum-options { margin: 6px 0 0; gap: 6px; }
 .task-card.answer-exercise .curriculum-option { min-height: 44px; padding-block: 8px; }
+.lesson .answer-exercise .curriculum-option[aria-pressed='true'],
+.lesson .answer-exercise .pill-button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--color-primary-foreground, #fff);
+}
+.lesson .answer-exercise .curriculum-actions { justify-content: center; margin: 8px 0 0; gap: 6px; }
+.lesson .answer-exercise .curriculum-option { min-width: 42px; }
+.lesson .answer-exercise .curriculum-illustration-frames img {
+  width: min(230px, calc(100cqh - 248px));
+  height: min(230px, calc(100cqh - 248px));
+}
+.lesson .answer-exercise .curriculum-actions button { min-height: 40px; padding: 4px 8px; font-size: 14px; }
+.lesson .answer-exercise .curriculum-actions button[aria-pressed='true'] { background: var(--track); border-color: var(--primary); }
+@container task-card (max-height: 450px) and (min-width: 500px) {
+  .lesson .answer-exercise .task-card-body { padding-block: 0; }
+  .lesson .answer-exercise .task-card-material:not([data-hint='true']) { row-gap: 2px; }
+  .lesson .answer-exercise .curriculum-options { margin-top: 3px; }
+}
 .task-card .letter-slots { width: 100%; gap: 4px; }
 .task-card .slots-row { flex-wrap: nowrap; width: 100%; gap: 6px; }
 .task-card .slots-row input { flex: 1; min-width: 0; max-width: 48px; height: 48px; font-size: 28px; }
@@ -7584,8 +7847,63 @@ meter::-webkit-meter-optimum-value {
   .task-card[data-stage='pictures'] .task-card-material { gap: 4px; }
   .task-card[data-stage='pictures'] .answer-form input { height: 48px; }
   .task-card[data-stage='pictures'] .task-card-material .task-line h2 { font-size: 20px; }
-  .task-card.answer-exercise .task-card-material { gap: 4px; }
-  .task-card.answer-exercise .curriculum-options { gap: 4px; }
+  /* Keep the native submit and the next-step button at the same position.
+     The short help labels need only a single row even at 320px. */
+  :root .lesson .exercise.task-card:is(.answer-exercise,.answer-result) {
+    grid-template-rows: auto minmax(0, 1fr) 132px;
+  }
+  :root .lesson .task-card:is(.answer-exercise,.answer-result) .task-card-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 4px;
+    background-position: center bottom 64px;
+  }
+  :root .lesson .task-card.answer-result .task-card-actions .primary,
+  :root .lesson .task-card.answer-exercise .curriculum-task-renderer > .curriculum-answer-form > button[type='submit'] {
+    bottom: 78px;
+    min-height: 52px;
+    padding: 4px 8px;
+    font-size: 15px;
+  }
+  .lesson .answer-exercise .task-card-actions button {
+    flex: 1;
+    min-width: 0;
+    max-width: 155px;
+    gap: 4px;
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  .lesson .answer-exercise .task-card-body { scrollbar-gutter: auto; padding: 2px; }
+  .lesson .answer-exercise .task-card-material {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    justify-items: center;
+    gap: 4px;
+  }
+  .lesson .answer-exercise .task-card-material > * { grid-column: 1 / -1; }
+  .lesson .answer-exercise .task-card-material:has(.sample) .answer-material { grid-column: 1; margin: 0; }
+  .lesson .answer-exercise .task-card-material > .material-tools { grid-column: 2; }
+  .lesson .answer-exercise .sample { padding: 0; width: 40px; height: 40px; }
+  .lesson .answer-exercise .sample span { display: none; }
+  .lesson .answer-exercise .curriculum-option-row { max-width: 100%; gap: 3px; }
+  .lesson .answer-exercise[data-long-options='true'] .curriculum-option-row { width: 100%; }
+  .lesson .answer-exercise .curriculum-option { white-space: normal; padding: 4px 8px; }
+  .lesson .answer-exercise .curriculum-options { gap: 4px; }
+  .lesson .answer-exercise .curriculum-answer-form legend { font-size: 14px; }
+  .lesson .answer-exercise .curriculum-actions button { padding: 3px 4px; font-size: 12px; }
+  .lesson .answer-exercise .curriculum-illustration-frames img { width: min(190px, 42cqh); height: min(190px, 42cqh); }
+  @container task-card (max-height: 490px) {
+    :root .lesson .task-card.answer-exercise .task-card-material .answer-material { --size: 36px; line-height: 1.25; }
+    .lesson .answer-exercise .task-card-actions:has(button:nth-child(3)) svg { display: none; }
+    .lesson .answer-exercise .task-card-actions button { font-size: 12px; }
+    .lesson .answer-exercise .task-card-material .task-line h2 { font-size: 18px; }
+    .lesson .answer-exercise .curriculum-option { font-size: 15px; line-height: 1.2; }
+    .lesson .answer-exercise[data-long-options='true'] .curriculum-option { font-size: 14px; padding-block: 2px; }
+    .lesson .answer-exercise[data-long-options='true'] .task-line { display: none; }
+    .lesson .answer-exercise[data-long-options='true'] legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .task-card.success[data-stage='letters'] .task-card-body > .task-card-material { grid-row: 1; }
   .task-card.success[data-stage='letters'] .feedback { grid-column: 1 / -1; grid-row: 2; }
   .task-card[data-mode='fly'] .task-card-material { gap: 0; }
@@ -7602,10 +7920,6 @@ meter::-webkit-meter-optimum-value {
   .lesson .topic-next { width: 42px; padding-inline: 0; }
 }
 @media (max-width: 380px) {
-  .lesson .mode-list:has([role='tab']:nth-child(4)) {
-    grid-template-columns: repeat(3, 1fr) 1.32fr;
-  }
-  .lesson .mode-list:has([role='tab']:nth-child(4)) button { font-size: 13px; padding-inline: 2px; }
   .lesson .task-card .family-selector label { font-size: 12px; }
   .lesson .task-card .family-selector select { max-width: 54%; padding-inline: 4px; }
 }
@@ -7633,7 +7947,7 @@ meter::-webkit-meter-optimum-value {
 .retained-text-notice:not(.is-initial):not(:has([role="alert"])) { display: none; }
 .retained-text-notice .curriculum-step { margin: 0; padding: 0; }
 .retained-text-notice p { margin: 0; }
-.task-card.text-exercise .text-task-body { overflow: visible; justify-content: start; gap: 4px; padding: 0; }
+.task-card.text-exercise .text-task-body { overflow: auto; scrollbar-gutter: auto; justify-content: start; gap: 4px; padding: 0; }
 .task-card.text-exercise .text-task-body > .task-card-material { flex: 1 1 0; min-height: 0; gap: 2px; align-items: stretch; }
 .text-exercise .text-task-body .spoken-heading { justify-content: center; font-size: 21px; }
 .text-exercise .text-task-body .task-instruction { font-size: 14px; line-height: 1.35; }
@@ -7693,12 +8007,12 @@ meter::-webkit-meter-optimum-value {
 :root .lesson .text-exercise .text-illustration[open] .illustration-gallery:has(.illustration-navigation) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .4fr); grid-template-rows: minmax(0, 1fr); gap: 8px; align-items: center; }
 :root .lesson .text-exercise .text-illustration[open] .illustration-gallery:has(.illustration-navigation) .reviewed-illustration { height: 100%; }
 @media (min-width: 1100px) and (min-height: 900px) {
-  :root[data-layout='order'] .app-layout:has(.text-exercise) { grid-template-columns: 220px minmax(0, 1fr); max-width: clamp(1250px, 85vw, 1800px); }
-  :root[data-layout='focus'] .app-layout:has(.text-exercise) { max-width: clamp(1120px, 80vw, 1600px); }
+  :root[data-layout='order'] .app-layout:has(.text-exercise, .text-additional) { grid-template-columns: 220px minmax(0, 1fr); max-width: clamp(1250px, 85vw, 1800px); }
+  :root[data-layout='focus'] .app-layout:has(.text-exercise, .text-additional) { max-width: clamp(1120px, 80vw, 1600px); }
 }
 @media (min-width: 1800px) and (min-height: 900px) {
   /* Reserve the same reading width before revealing the adjacent illustration. */
-  .text-exercise .task-card-material:has(.text-illustration:not([open])) > .text-reading-viewport { width: calc((100cqw - 20px) / 2); align-self: flex-start; }
+  .text-exercise .task-card-material:has(.text-illustration:not([open])) > .text-reading-viewport { width: calc((100cqw - 20px) / 2); align-self: center; }
 }
 @media (min-width: 700px) and (max-width: 899px) and (orientation: portrait) {
   .text-exercise .task-card-material:has(.text-illustration[open]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 30px minmax(80px, 1fr) minmax(100px, 1.4fr) auto; gap: 4px; }
@@ -7711,19 +8025,21 @@ meter::-webkit-meter-optimum-value {
   .text-exercise .task-card-material:has(.text-illustration[open]) > .text-reading-viewport { grid-row: 3; }
   :root .lesson .text-exercise .text-illustration[open] .illustration-gallery:has(.illustration-navigation) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
-.lesson.library:has(.text-exercise) .lesson-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 0; gap: 8px; }
-.lesson.library:has(.text-exercise) .lesson-top > div { display: flex; align-items: baseline; gap: 12px; }
-.lesson.library:has(.text-exercise) .lesson-top h1 { margin: 0; font-size: 26px; }
-.lesson.library:has(.text-exercise) .lesson-top small { font-size: 10px; }
-.lesson.library:has(.text-exercise) .lesson-controls { margin: 0; }
+.lesson.library:has(.text-exercise, .text-additional) .lesson-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: 0; gap: 8px; }
+.lesson.library:has(.text-exercise, .text-additional) .lesson-top > div { display: flex; align-items: baseline; gap: 12px; }
+.lesson.library:has(.text-exercise, .text-additional) .lesson-top h1 { margin: 0; font-size: 26px; }
+.lesson.library:has(.text-exercise, .text-additional) .lesson-top small { font-size: 10px; }
+.lesson.library:has(.text-exercise, .text-additional) .lesson-controls { margin: 0; }
 /* A four-line text at 28px needs the full reading area on short laptops. */
 @media (min-width: 700px) and (max-height: 760px) {
   :root .lesson .exercise.task-card.text-exercise { grid-template-rows: auto minmax(0, 1fr) 106px; }
   :root .lesson .task-card.text-exercise .task-card-primary { bottom: 63px; height: 42px; min-height: 42px; padding-block: 6px; }
   :root .lesson .task-card.text-exercise .task-card-actions { padding-bottom: 8px; background-position: center bottom 56px; }
 }
-.text-reading-viewport[data-presentation='pages'] .text-reading-scroll { overflow-y: hidden; }
-.lesson.library:has(.text-exercise) .lesson-controls > .practice-menu { margin-top: 0; }
+.task-card.text-exercise .task-card-material > .text-reading-viewport[data-presentation='pages'] {
+  min-height: calc(1.3 * var(--text-font-size) + 35px);
+}
+.lesson.library:has(.text-exercise, .text-additional) .lesson-controls > .practice-menu { margin-top: 0; }
 /* Library menus share the controls row as their anchor, including the middle
    preparation button. An end-aligned panel must not extend past the phone edge. */
 .lesson.library .lesson-controls { position: relative; }
@@ -7740,7 +8056,7 @@ meter::-webkit-meter-optimum-value {
   transform: none;
   width: min(460px, 100%);
 }
-.lesson.library:has(.text-exercise) > .retained-text-frame > .retained-text-content { gap: 6px; }
+.lesson.library:has(.text-exercise, .text-additional) > .retained-text-frame > .retained-text-content { gap: 6px; }
 .text-exercise .text-title-row { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .text-exercise .text-title-row > .text-illustration { margin: 0; }
 .text-exercise .text-title-row .spoken-heading { margin: 0; }
@@ -7759,7 +8075,7 @@ meter::-webkit-meter-optimum-value {
 }
 /* The desktop focus header is 76px; text practice uses the remaining viewport. */
 @media (min-width: 1100px) {
-  :root[data-layout='focus'] .app-layout:has(.text-exercise) { margin-top: 0; height: calc(100dvh / var(--zoom) - 76px); }
+  :root[data-layout='focus'] .app-layout:has(.text-exercise, .text-additional) { margin-top: 0; height: calc(100dvh / var(--zoom) - 76px); }
 }
 
 /* A single reading line keeps its place as the optional illustration fades in.
@@ -7908,9 +8224,6 @@ meter::-webkit-meter-optimum-value {
 }
 @media (prefers-reduced-motion: no-preference) {
   .task-card[data-word-picture-motion='true'] .word-picture-slot > * { animation: word-picture-appear 180ms ease-out; }
-  .task-card[data-word-picture-layout='true'][data-word-picture-motion='true'] .task-card-material > .reading {
-    transition: padding 180ms ease-out, font-size 180ms ease-out;
-  }
 }
 @keyframes word-picture-appear { from { opacity: 0; } to { opacity: 1; } }
 
@@ -7930,6 +8243,147 @@ meter::-webkit-meter-optimum-value {
   .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .task-card-body:has(> .task-card-material:not([hidden])):not(:has(.voice-orbit)) > .feedback {
     grid-column: 2 / -1;
   }
+}
+
+/* Keep short exercises and their changing feedback in the available reading area. */
+.lesson .task-card[data-stage] .hint-box { max-width: 700px; gap: 6px; padding: 8px; }
+.lesson .task-card[data-stage] .sound-path { flex-wrap: wrap; gap: 4px; }
+.lesson .task-card[data-stage] .sound-path > span { gap: 4px; }
+.lesson .task-card[data-stage] .voice-orbit {
+  flex-direction: row;
+  width: min(100%, 400px);
+  max-width: 100%;
+  min-height: 36px;
+  line-height: 1.2;
+  padding: 0 4px;
+}
+.lesson .task-card[data-stage] .voice-orbit .equalizer { flex-basis: 50px; }
+.lesson .task-card[data-stage] .voice-orbit .equalizer-bar { flex-shrink: 1; }
+.lesson .task-card[data-stage='pictures'] .letter-slots p { min-height: 2.4em; line-height: 1.2; align-content: center; }
+.lesson .task-card[data-stage='pictures'] .slots-row input { padding-inline: 0; }
+.lesson .task-card[data-stage='pictures'] .illustration-position { line-height: 1.25; }
+.lesson .task-card[data-stage='pictures'] .illustration-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding-top: 0;
+  align-content: center;
+}
+.lesson .task-card[data-stage='pictures'] .illustration-navigation .text-button {
+  justify-content: center;
+  white-space: normal;
+  line-height: 1.2;
+  height: auto;
+  padding: 3px;
+}
+.lesson .task-card[data-stage='words'] .word-help {
+  grid-row: 5;
+  padding: 4px;
+  gap: 4px;
+  max-width: 100%;
+}
+.lesson .task-card[data-stage='words'] .word-help-parts { gap: 4px; }
+.lesson .task-card[data-stage='words'] .word-help .part-button { padding-inline: 8px; gap: 4px; font-size: 19px; height: 40px; }
+.lesson .task-card[data-stage='words'] .word-help .part-button svg { width: 15px; }
+.lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) > .task-instruction { display: none; }
+@container task-card (min-width: 630px) and (max-height: 490px) {
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lesson .task-card[data-word-picture-layout='true'] .word-help { display: contents; }
+  .lesson .task-card[data-word-picture-layout='true'] .word-help > .said { grid-area: 1 / 2; }
+  .lesson .task-card[data-word-picture-layout='true'] .word-help .said p { font-size: 13px; line-height: 1.15; }
+  .lesson .task-card[data-word-picture-layout='true'] .word-help-parts { grid-area: 4 / 2; }
+  :root .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) > .reading:not(.trainer-material):not(.answer-material),
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) > .word-picture-slot { grid-area: 3 / 1 / 4 / -1; }
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) .material-tools { width: 100%; }
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) .material-tools button { width: auto; }
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) .label-long { display: none; }
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) .label-short { display: inline; }
+}
+@container task-card (min-height: 601px) and (min-width: 500px) {
+  :root .lesson .task-card[data-stage='pictures'] .task-card-material > .illustration-gallery {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 210px);
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    gap: 16px;
+  }
+}
+@container task-card (min-width: 500px) and (max-height: 490px) {
+  .lesson .task-card[data-stage] .task-card-body { padding-block: 0; gap: 4px; }
+  .lesson .task-card[data-stage] .feedback { padding-block: 0; }
+  .lesson .task-card[data-stage] .voice-orbit { font-size: 13px; }
+  .lesson .task-card[data-stage='pictures'] .task-card-material { row-gap: 2px; }
+  .lesson .task-card[data-stage='pictures'] .letter-slots { gap: 2px; }
+  .lesson .task-card[data-stage='pictures'] .slots-row input { height: 44px; }
+  .lesson .task-card[data-stage='words'][data-mode='type'] .task-card-material {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .lesson .task-card[data-stage='words'][data-mode='type'] .task-card-material > .answer-form { grid-area: 3 / 1; }
+  :root .lesson .task-card[data-stage='words'][data-mode='type'] .task-card-material > .reading:not(.trainer-material):not(.answer-material) {
+    font-size: min(64px, 44cqi / (var(--letters) * .8 + .3));
+  }
+  .lesson .task-card[data-word-picture-layout='true'] .task-card-material { --line-gap: 2px; }
+  .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .task-card-body:has(.hint-space) { gap: 2px; }
+  .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .task-card-body:has(.hint-space) .hint-box { padding: 4px; }
+  .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .voice-orbit { font-size: 12px; }
+  .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .voice-orbit .equalizer { flex-basis: 36px; gap: 1px; }
+  .lesson .task-card[data-stage='syllables'][data-family-picker='true'] .feedback { font-size: 13px; line-height: 1.2; }
+  .lesson .task-card:is([data-stage='syllables'],[data-stage='words'],[data-stage='pictures']).success .task-card-body:has(.success-badge) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-content: safe center;
+    align-items: center;
+  }
+  .lesson .task-card:is([data-stage='syllables'],[data-stage='words'],[data-stage='pictures']).success .task-card-body > .task-card-material { grid-column: 1 / -1; }
+  .lesson .task-card[data-stage].success .voice-orbit { display: none; }
+}
+@container task-card (max-width: 499px) {
+  .lesson .task-card[data-stage] .task-card-body { scrollbar-gutter: auto; padding: 2px; gap: 4px; }
+  .lesson .task-card[data-stage] .feedback { padding-block: 0; font-size: 14px; line-height: 1.25; min-height: 36px; }
+  .lesson .task-card[data-stage] .task-card-material .task-instruction p { line-height: 1.25; }
+  .lesson .task-card[data-stage] .voice-orbit { font-size: 13px; width: 100%; }
+  .lesson .task-card[data-stage='words'] .task-card-body:has(.voice-orbit) .task-card-material { --word-row: calc(var(--art) + 52px); --line-gap: 4px; }
+  .lesson .task-card[data-stage='words'] .task-card-material:has(.word-help) { --word-row: 100px; --art: 58px; --line-gap: 2px; }
+  .lesson .task-card[data-stage='words'] .word-help .said p { font-size: 13px; line-height: 1.2; }
+  .lesson .task-card[data-stage='words'] .word-help .part-button { padding-inline: 5px; font-size: 17px; }
+  .lesson .task-card[data-stage='words'] .word-help .part-button svg { width: 13px; }
+  .lesson .task-card[data-stage='words'] .task-card-body:has(.voice-orbit) .task-card-material:has(.word-help) { --word-row: 80px; --art: 44px; }
+  :root .lesson .task-card[data-word-picture-layout='true'] .task-card-material:has(.word-help) > .reading:not(.trainer-material):not(.answer-material) { font-size: min(var(--word-row) * .63, (100cqi - 14px) / (var(--letters) * .8 + .3)); }
+  :root .lesson .task-card[data-word-picture='true'] .task-card-material:has(.word-help) > .reading:not(.trainer-material):not(.answer-material) { font-size: min(25px, (100cqi - 14px) / (var(--letters) * .8 + .3)); }
+  .lesson .task-card[data-stage='letters'] .task-card-material > .letter-display .letter-name { font-size: 18px; line-height: 1.3; }
+  .lesson .task-card[data-stage='pictures'] .task-card-material .task-line h2 { font-size: 18px; }
+  .lesson .task-card[data-stage='pictures'] .slots-row { gap: 4px; }
+  .lesson .task-card[data-stage='pictures'] .slots-row input { height: 44px; font-size: 24px; }
+  .lesson .task-card[data-stage='pictures'] .task-card-material > .illustration-gallery { min-height: 112px; }
+  .lesson .task-card[data-stage] .sound-path b { min-width: 28px; padding-inline: 4px; font-size: 22px; }
+  .lesson .task-card[data-stage] .sound-path svg { width: 14px; }
+}
+@container task-card (max-width: 499px) and (max-height: 472px) {
+  :root .lesson .task-card[data-word-picture='true'] .task-card-material:has(.word-help) > .reading:not(.trainer-material):not(.answer-material) {
+    font-size: min(25px, (100cqi - var(--art) - 60px) / (var(--letters) * .8 + .3));
+  }
+  .lesson .task-card[data-stage='words'] .task-card-material:has(.word-help) { --word-row: 60px; }
+  .lesson .task-card[data-stage][data-mode='fly'] .task-card-material { display: flex; flex-direction: column; gap: 4px; }
+  .lesson .task-card[data-stage][data-mode='fly'] .task-instruction { order: 2; }
+  .lesson .task-card[data-stage][data-mode='fly'] .catch-game { grid-template-rows: repeat(3, 35px); padding-block: 1px; }
+  .lesson .task-card[data-stage][data-mode='fly'] .catch-instruction { display: none; }
+  .lesson .task-card[data-stage][data-mode='fly'] .catch-lane { height: 35px; }
+  .lesson .task-card[data-stage][data-mode='fly'] .catch-token { min-height: 31px; top: 1px; }
+  :root .lesson .task-card[data-stage='words'][data-mode='type'] .task-card-material > .reading:not(.trainer-material):not(.answer-material) { line-height: 1.4; --size: 50px; }
+  .lesson .task-card[data-stage='words'][data-mode='type'] .answer-form input { height: 44px; }
+  .lesson .task-card[data-stage='words'] .task-card-body:has(.voice-orbit) .task-card-material { --word-row: var(--art); }
+  .lesson .task-card[data-stage='pictures'] .task-card-material > .illustration-gallery { min-height: 0; }
+  .lesson .task-card[data-stage='pictures'] .task-card-material { gap: 2px; }
+  .lesson .task-card[data-stage='pictures'] .task-card-material .task-line h2 { font-size: 15px; line-height: 1.1; }
+  .lesson .task-card[data-stage='pictures'] .letter-slots { gap: 2px; }
+  .lesson .task-card[data-stage='pictures'] .slots-row input { height: 40px; }
+  .lesson .task-card[data-stage='pictures'] .illustration-position { font-size: 12px; }
+  .lesson .task-card[data-stage='pictures'] .illustration-navigation .text-button { font-size: 12px; gap: 3px; }
+  :root .lesson .task-card[data-stage='pictures'] .task-card-material > .illustration-gallery { grid-template-columns: 80px minmax(0,1fr); }
+  .lesson .task-card[data-stage='pictures'] .illustration-gallery .reviewed-illustration { width: 80px; height: 80px; }
 }
 
 /* Use the available content width, including the sidebar and interface zoom. */
@@ -7953,9 +8407,6 @@ meter::-webkit-meter-optimum-value {
   margin-block: auto;
   align-self: center;
 }
-.task-card.text-exercise[data-text-mode='done'] .text-task-body {
-  overflow: auto;
-}
 .task-card-body:has(> .completion) + .task-card-actions:not(:has(.auto-stop)) .dock-side {
   width: min(340px, 100%);
 }
@@ -7969,9 +8420,9 @@ meter::-webkit-meter-optimum-value {
   .task-card-body:has(> .completion) + .task-card-actions:not(:has(.auto-stop)) .dock-side .label-long { display: inline; }
   .task-card-body:has(> .completion) + .task-card-actions:not(:has(.auto-stop)) .dock-side .label-short { display: none; }
   .text-exercise .task-card-actions .text-button { margin-bottom: 22px; }
-  .lesson.library:has(.text-exercise) .lesson-top small { display: none; }
-  .lesson.library:has(.text-exercise) .lesson-top h1 { font-size: 22px; }
-  .lesson.library:has(.text-exercise) .lesson-top { min-height: 28px; }
+  .lesson.library:has(.text-exercise, .text-additional) .lesson-top small { display: none; }
+  .lesson.library:has(.text-exercise, .text-additional) .lesson-top h1 { font-size: 22px; }
+  .lesson.library:has(.text-exercise, .text-additional) .lesson-top { min-height: 28px; }
   .lesson.library .lesson-controls { gap: 4px; }
   .lesson.library .lesson-controls > .practice-menu { margin-left: 0; }
   .lesson.library .lesson-controls > .practice-menu > summary { width: 44px; height: 44px; }
@@ -7984,6 +8435,8 @@ meter::-webkit-meter-optimum-value {
 }
 @media (max-width: 399px) {
   .lesson.library .lesson-controls .text-mode-list button { font-size: 13px; }
+}
+@media (max-width: 349px) {
   .lesson.library .lesson-controls:has([data-text-preparation]) { flex-wrap: wrap; justify-content: center; }
   .lesson.library .lesson-controls:has([data-text-preparation]) > .text-mode-list { flex-basis: 100%; }
 }
@@ -8000,25 +8453,53 @@ meter::-webkit-meter-optimum-value {
   .completion-mark { width: 44px; margin-bottom: 0; }
 }
 
-/* 320×568 phones: keep word and text actions visible throughout the lesson. */
-@media (max-width: 359px) and (max-height: 636px) {
-  :root .app-layout:has(.task-card:is([data-stage='words'], .text-exercise)) { min-height: 510px; }
-  :root .lesson .exercise.task-card:is([data-stage='words'][data-mode='fly'], .text-exercise) {
+/* Keep the three lanes and keyboard input together on short phones. */
+@media (max-width: 699px) and (max-height: 636px) {
+  :root .app-layout:has(.task-card) { min-height: 510px; }
+  :root .lesson:not(.library):has(.task-card) > .lesson-top {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  :root .lesson:not(.library):has(.task-card) { gap: 4px; }
+  :root .lesson:not(.library) .exercise.task-card { padding-top: 6px; gap: 4px; }
+  .lesson .task-card[data-stage] .task-card-material .task-line { min-height: 32px; }
+  .lesson .task-card[data-stage] .task-card-material .task-line .speak-button { --size: 32px; }
+  .lesson .task-card[data-stage] .task-card-material .task-instruction { padding-block: 0; gap: 4px; }
+  .lesson .task-card[data-stage] .task-card-material .task-instruction p { font-size: 13px; }
+  :root .lesson .exercise.task-card:is([data-stage], .text-exercise) {
     grid-template-rows: auto minmax(0, 1fr) 132px;
   }
-  :root .lesson .task-card:is([data-stage='words'][data-mode='fly'], .text-exercise) .task-card-actions {
+  :root .lesson .task-card:is([data-stage], .text-exercise) .task-card-actions {
     background-position: center bottom 64px;
   }
-  :root .lesson .task-card:is([data-stage='words'][data-mode='fly'], .text-exercise) .task-card-actions :is(.dock-side, .auto-stop, .text-button) {
+  :root .lesson .task-card:is([data-stage], .text-exercise) .task-card-actions :is(.dock-side, .auto-stop, .text-button) {
     margin-bottom: 0;
   }
-  :root .lesson .task-card:is([data-stage='words'][data-mode='fly'], .text-exercise) :is(.task-card-actions .primary, .task-card-primary) {
+  :root .lesson .task-card:is([data-stage], .text-exercise) :is(.task-card-actions .primary, .task-card-primary) {
     bottom: 78px;
     min-height: 52px;
     font-size: 15px;
     padding: 5px 12px;
   }
-  .lesson.library:has(.text-exercise) .lesson-top h1 { font-size: 19px; }
+  :root .lesson .task-card[data-stage] .task-card-actions:has(.task-card-links) {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 3px;
+  }
+  .lesson .task-card[data-stage] .task-card-links { display: contents; }
+  .lesson .task-card[data-stage] .task-card-actions:has(.task-card-links) .dock-side { flex: 1; max-width: 128px; padding: 2px; min-width: 40px; }
+  .lesson .task-card[data-stage] .task-card-links :is(summary,.skip-link) { padding-inline: 3px; font-size: 12px; }
+  .lesson .task-card[data-mode='type'] .task-card-actions:has(.task-card-links) .dock-side > svg,
+  .lesson .task-card[data-stage] .task-card-links :is(summary,.skip-link) > svg { display: none; }
+  .lesson .task-card[data-mode='read'] .task-card-actions:has(.task-card-links) .dock-side .label-short { display: none; }
+  .lesson .task-card[data-stage] .adult-check[open] .task-card-adult-panel { bottom: 134px; max-height: calc(100% - 166px); }
+  :root .lesson .task-card[data-stage] .task-card-actions .primary { padding-inline: 4px; font-size: 14px; gap: 5px; }
+  .lesson .task-card[data-stage] .task-card-actions .auto-stop button { white-space: normal; font-size: 12px; }
+  .lesson.library:has(.text-exercise, .text-additional) .lesson-top h1 { font-size: 19px; }
   .lesson .task-card.text-exercise .task-card-actions .text-button { font-size: 13px; padding: 2px; }
   .lesson .task-card.text-exercise .text-status-row { height: 22px; min-height: 22px; }
   .lesson .task-card[data-stage='words']:not([data-mode='fly']) .completion { gap: 3px; padding-block: 0; }
@@ -8028,15 +8509,170 @@ meter::-webkit-meter-optimum-value {
 }
 @container task-card (max-width: 499px) and (max-height: 430px) {
   /* Very short phones still need room for the adult confirmation and typed answer. */
-  .task-card.text-exercise .text-task-body { overflow: auto; scrollbar-gutter: auto; }
-  .task-card.text-exercise .text-task-body > .task-card-material { min-height: min-content; }
+  .task-card.text-exercise .text-task-body > .task-card-material:not(:has(.text-illustration[open])) { min-height: min-content; }
+  .task-card.text-exercise .text-task-body > .task-card-material:has(.text-illustration[open]) {
+    min-height: 260px;
+    grid-template-rows: auto auto minmax(56px, 1fr) minmax(136px, 1.4fr) auto;
+  }
+  .task-card.text-exercise .text-task-body > .task-card-material:has(.text-illustration[open]):has(.text-page-controls) {
+    min-height: 302px;
+  }
   .text-exercise .text-task-controls > details { font-size: 13px; }
   .text-exercise .text-task-controls > details button { padding: 4px 8px; min-height: 36px; }
   .task-card.text-exercise .task-card-material > .text-reading-viewport { min-height: 42px; }
   .text-exercise .text-task-controls .text-writing-label { grid-template-columns: 52px 1fr; align-items: center; }
   .text-exercise .text-task-controls textarea { height: 40px; min-height: 40px; padding-block: 4px; }
   .text-exercise .text-task-controls .muted { font-size: 12px; }
-  .text-exercise[data-text-mode='questions'] .text-status-row:not(:has([role='alert'])) { display: none; }
   .text-exercise .text-task-controls .spoken-heading { font-size: 17px; }
   .text-exercise .text-task-controls :is(.spoken-heading, .answer-option) button { min-height: 38px; padding: 4px 10px; }
+}
+
+/* Preserve the library frame while a freshly selected passage is being saved. */
+.lesson.library .text-controls-space { flex: 0 0 52px; }
+@media (min-width: 700px) {
+  :root[data-layout='focus'] .lesson.library .text-controls-space { flex-basis: 54px; }
+}
+.lesson.library > .retained-text-frame:has(.text-loading) > .retained-text-notice {
+  position: absolute;
+  inset: 58px 0 0;
+  display: grid;
+  place-items: safe center;
+  overflow: auto;
+  text-align: center;
+}
+.lesson.library .retained-text-notice .curriculum-step[aria-busy='true'] {
+  background: none;
+  border: none;
+  color: var(--ink-2);
+}
+@media (max-width: 699px) {
+  .lesson.library .text-controls-space { flex-basis: 48px; }
+}
+
+/* Question options are the main action. Reserve only the secondary row here. */
+.lesson.library .text-additional {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  max-height: 700px;
+}
+:root .lesson.library .text-additional > .exercise.task-card {
+  grid-area: 1 / 1;
+  height: auto;
+  padding-top: 8px;
+  gap: 2px;
+}
+.lesson.library .text-additional .task-card-body { margin-top: 46px; }
+@container task-card (min-width: 500px) and (max-height: 490px) {
+  .lesson.library .text-additional .task-card-material:not([data-hint='true']) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px 12px;
+    justify-items: center;
+  }
+  :root .lesson.library .text-additional .task-card-material .answer-material {
+    font-size: clamp(20px, 3.2cqi, 30px);
+    line-height: 1.3;
+    margin: 0;
+  }
+  .lesson.library .text-additional .sample { padding-block: 4px; min-height: 36px; }
+  .lesson.library .text-additional .curriculum-option { padding-block: 4px; min-height: 40px; }
+}
+@container task-card (max-width: 499px) and (max-height: 400px) {
+  .lesson.library .text-additional .task-card-material > .task-line { display: none; }
+  .lesson.library .text-additional .curriculum-answer-form legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .lesson.library .text-additional .task-card-material { gap: 2px; }
+  :root .lesson.library .text-additional .task-card-material .answer-material { font-size: 17px; line-height: 1.2; margin: 0; }
+  .lesson.library .text-additional .curriculum-options { margin-top: 0; gap: 2px; }
+  .lesson.library .text-additional .curriculum-option-row { width: auto; gap: 1px; }
+  .lesson.library .text-additional .curriculum-option-row button {
+    min-width: 30px;
+    min-height: 32px;
+    font-size: 14px;
+    padding: 2px 3px;
+  }
+  .lesson.library .text-additional .hint-box {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    gap: 4px;
+  }
+  .lesson.library .text-additional .hint-box p { font-size: 14px; line-height: 1.25; margin: 0; }
+}
+@media (max-width: 359px) and (max-height: 636px) {
+  :root .lesson.library .text-additional > .exercise.task-card.answer-exercise {
+    grid-template-rows: auto minmax(0, 1fr) 98px;
+  }
+  :root .lesson.library .text-additional .answer-exercise .task-card-actions {
+    background-position: center bottom 48px;
+    padding-bottom: 2px;
+  }
+  :root .lesson.library .text-additional .answer-exercise .curriculum-task-renderer > .curriculum-answer-form > button[type='submit'] {
+    bottom: 52px;
+    min-height: 42px;
+    padding: 4px 8px;
+  }
+}
+.lesson.library .text-additional > .mode-list.question-sources {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  z-index: 1;
+  margin-top: 31.5px;
+  width: min(560px, calc(100% - 44px));
+}
+@media (max-width: 699px) {
+  .lesson.library .text-picker-space { flex: 0 0 44px; }
+  .lesson.library .text-additional > .mode-list.question-sources {
+    margin-top: 30px;
+    width: calc(100% - 20px);
+  }
+}
+:root .lesson .exercise.task-card.text-exercise[data-text-mode='questions'] {
+  grid-template-rows: auto minmax(0, 1fr) 64px;
+}
+:root .lesson .task-card.text-exercise[data-text-mode='questions'] .task-card-actions {
+  background-position: center top;
+}
+.lesson .task-card.text-exercise[data-text-mode='questions'] .task-card-actions .text-button { margin-bottom: 0; }
+.lesson.library :is(.text-task-body, .text-additional) .question-sources {
+  width: min(100%, 560px);
+  margin: 0;
+  padding: 2px;
+  flex-wrap: nowrap;
+}
+.lesson.library :is(.text-task-body, .text-additional) .question-sources button {
+  flex: 1;
+  font-size: 14px;
+  padding: 3px 6px;
+  min-height: 38px;
+  line-height: 1.15;
+}
+.text-exercise[data-text-mode='questions'] .text-status-row:not(:has([role='alert'])) { display: none; }
+.lesson.library :is(.text-task-body, .text-additional) .question-sources button[aria-pressed='true']:not(:focus-visible) { outline: none; }
+@container task-card (min-width: 500px) and (max-height: 430px) {
+  .text-exercise .text-task-controls .text-writing-label { grid-template-columns: 104px 1fr; align-items: center; }
+  .text-exercise .text-task-controls textarea { height: 48px; }
+}
+.text-exercise .text-task-controls .spoken-heading { margin: 0; }
+.text-exercise .text-task-controls .answer-option { min-width: 0; max-width: 100%; }
+.text-exercise .text-task-controls .answer-option button { white-space: normal; overflow-wrap: anywhere; }
+@container task-card (max-width: 500px) {
+  .text-exercise .text-task-controls .spoken-heading { font-size: 17px; line-height: 1.2; gap: 4px; }
+  .text-exercise .text-task-controls :is(.spoken-heading, .answer-option) button {
+    padding: 4px 8px;
+    min-height: 40px;
+    font-size: 15px;
+  }
+  .text-exercise .text-task-controls .answer-option button.quiet { min-width: 36px; }
+  .text-exercise .text-task-controls .answer-option { gap: 2px; }
+  .text-exercise .text-page-controls { gap: 4px; }
+  .text-exercise .text-page-controls > span { min-width: 0; flex: 1; text-align: center; }
 }

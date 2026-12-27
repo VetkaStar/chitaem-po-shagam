@@ -79,10 +79,8 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
     setHint,
     setMistakes,
     record,
-    setFlyCards,
-    flyNext,
+    otherCards,
     pool,
-    setFlyInputStatus,
   } = model;
   // The word picture stays open only on the task it was opened for.
   const pictureKey = `${model.sessionId}-${model.repeatEpoch}-${target}-${index}`;
@@ -123,7 +121,9 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
     ) : null;
   const instruction =
     mode === 'fly'
-      ? 'Напечатай одну из движущихся карточек и нажми Enter.'
+      ? settings.motion
+        ? 'Успей ввести ответ и нажать Enter.'
+        : 'Напечатай карточку и нажми Enter.'
       : mode === 'read' && stage === 'letters'
         ? settings.letterMode === 'sounds'
           ? 'Включи микрофон и произнеси звук. Можно проверить вместе со взрослым.'
@@ -138,20 +138,6 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
     : settings.breakEvery
       ? `Отдых через ${settings.breakEvery} ${plural(settings.breakEvery, ['задание', 'задания', 'заданий'])}`
       : 'Отдых по кнопке «Разминка»';
-  function otherCards() {
-    setAnswer('');
-    setFlyCards((cards) =>
-      cards.map(() => {
-        const id = flyNext.current++;
-        return {
-          id,
-          text: pool[Math.floor(Math.random() * pool.length)],
-          caught: false,
-        };
-      }),
-    );
-    setFlyInputStatus('Лови новые!');
-  }
   // Only exposed material counts: a concealed picture does not reveal its word.
   const shownHint = hint && mode !== 'fly';
   const supportChoices =
@@ -423,6 +409,11 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
                   answerInput
                 )}
               </div>
+              {mode === 'read' && !supported && feedback.kind !== 'success' && (
+                <p className="heard mic-unsupported">
+                  Микрофон здесь недоступен. Можно прочитать взрослому.
+                </p>
+              )}
               {!showBridge && feedback.kind === 'success' && (
                 <div className="success-badge" aria-hidden="true">
                   <Star /> <span>{model.repeatedSuccess ? 'Получилось ещё раз!' : '+1 звезда'}</span>

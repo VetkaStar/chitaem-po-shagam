@@ -8,7 +8,7 @@ const selected = names.length ? names : [
   'curriculum', 'c01', 'curriculum-executors', 'curriculum-trainers', 'curriculum-onboarding',
   'curriculum-roadmap', 'curriculum-free', 'curriculum-free-app', 'curriculum-option-audio',
   'entry08', 'speech-settings', 'rest', 'practice-continuity', 'release-review',
-  'word-picture-full', 'completion', 'narration-status',
+  'word-picture-full', 'completion', 'narration-status', 'task-loading',
   'task-card-layout', 'home-actions', 'task-card-text', 'task-card-scale',
   'task-card-audio-layout', 'task-card-letters', 'task-card-modes', 'task-card-short-controls',
   'text-reading-layout', 'text-reading-viewport',

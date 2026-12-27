@@ -211,9 +211,10 @@ async function run() {
         await p.evaluate(()=>{window.qaExposure.hold=true;window.qaLesson.setHint(true);});
         await p.waitForFunction(()=>window.qaExposure.pending>0);
         await capture('pending',type,{pending:true});
-        check(await p.locator('.free-material-content').first().evaluate(e=>e.inert && getComputedStyle(e).visibility==='hidden'), 'pending material is not hidden and inert');
-        // The pending subtree is invisible, so boundingBox() would return null.
-        // Click the previously measured primary location to test the actual pointer path.
+        check(await p.locator('.free-material-content').first().evaluate(e=>
+          e.inert && !e.querySelector('.hint-box') && e.querySelector('input')?.checkVisibility({visibilityProperty:true})),
+          'expected the previous inert card, without the unsaved hint');
+        // A visible, retained card must not accept clicks or keyboard input.
         const b=type.button;
         if(b) await p.mouse.click(b.x+b.width/2,b.y+b.height/2);
         await p.keyboard.press('Enter');await settle(p);

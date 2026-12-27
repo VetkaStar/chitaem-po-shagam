@@ -7030,10 +7030,44 @@ meter::-webkit-meter-optimum-value {
 
 /* Durable material presentation: retain layout and nested exercise state. */
 .free-material { position: relative; }
-.free-material.is-pending > .free-material-content,
-.free-material.is-pending > .free-material-content * { visibility: hidden !important; }
-.free-material.is-pending > .free-material-content .task-card { visibility: visible !important; }
-.free-material-notice { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; }
+.free-material.is-pending:not(.is-retained) > .free-material-content,
+.free-material.is-pending:not(.is-retained) > .free-material-content * { visibility: hidden !important; }
+.free-material.is-pending:not(.is-retained) > .free-material-content .task-card { visibility: visible !important; }
+.free-material-notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: safe center;
+  text-align: center;
+  overflow: auto;
+}
+.free-material-notice > .curriculum-step[aria-busy='true'] {
+  border: none;
+  padding: 0;
+  background: none;
+}
+.free-material-notice [role='status'],
+.lesson .task-card[aria-busy='true'] > p[role='status']:only-child,
+.entry08-card > p[role='status']:not(.entry08-status) {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.lesson .task-card[aria-busy='true'] > p[role='status']:only-child {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.free-material.is-retained { cursor: progress; }
+.free-material.is-retained > .free-material-notice:not(:has([role='alert'])) { display: none; }
+.free-material.is-retained > .free-material-notice:has([role='alert']) {
+  z-index: 3;
+  border-radius: 24px;
+  background: var(--surface);
+  cursor: auto;
+}
 
 .trainer-response { width: 100%; }
 
@@ -7298,7 +7332,9 @@ meter::-webkit-meter-optimum-value {
     min-height: 0;
     gap: 12px;
   }
-:root .app-content > .lesson > .task-card,
+/* Align the loading overlay with the capped card, even on a tall display. */
+:root .app-content > .lesson > .free-material > .free-material-notice,
+  :root .app-content > .lesson > .task-card,
   :root .app-content > .lesson > .free-material > .free-material-content > .task-card {
     flex: 1;
     height: auto;
@@ -7449,8 +7485,13 @@ meter::-webkit-meter-optimum-value {
   .task-card[data-mode='read'] .task-card-body:has(.voice-orbit) { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-content: center; align-items: center; }
   .task-card[data-mode='read'] .task-card-body:has(.voice-orbit) > :is(.task-card-material, .hint-space) { grid-column: 1 / -1; }
   .task-card[data-mode='read'] .task-card-body:has(.voice-orbit) > .feedback { font-size: 14px; }
-  .task-card.syllable-parts-exercise .task-card-material:has(.curriculum-composition) > .material-tools { grid-column: 2; grid-row: 2; }
-  .task-card.syllable-parts-exercise .task-card-material:has(.curriculum-composition) > .reading { grid-row: 1; }
+  .task-card.syllable-parts-exercise .task-card-material:has(.curriculum-composition) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .task-card.syllable-parts-exercise .task-card-material:has(.curriculum-composition):has(.material-tools) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .task-card.syllable-parts-exercise .task-card-material:has(.curriculum-composition) > .material-tools { grid-column: 3; grid-row: 1 / 3; }
   .task-card[data-stage='letters'] .task-card-material > .letter-display { grid-row: 1 / 4; }
   .task-card[data-stage='letters'] .task-card-material > .material-tools { grid-column: 1; grid-row: 3; }
   .task-card[data-stage='letters'] .task-card-material > .sound-note { grid-column: 1 / -1; }

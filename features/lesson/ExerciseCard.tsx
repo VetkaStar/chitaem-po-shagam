@@ -237,7 +237,7 @@ export default function ExerciseCard({ model }: { model: ExerciseModel & Partial
     />
   );
   return (
-    <FreeExposureFrame ready={exposure.ready} blocker={exposure.blocker}>
+    <FreeExposureFrame ready={exposure.ready} blocker={exposure.blocker} session={model.sessionId}>
       <div
         className={'exercise task-card ' + feedback.kind}
         data-stage={stage}

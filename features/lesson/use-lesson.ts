@@ -845,6 +845,7 @@ export function useLesson() {
     }
   }
   function next(skip = false) {
+    if (!freeMaterialReady()) return;
     if (!skip && !awarded.current) return;
     if (skip && family && stage === 'syllables' && !awarded.current) {
       record('skipped', 'manual');

@@ -5,28 +5,30 @@ import type { Dispatch, SetStateAction, RefObject } from 'react';
 
 export type FlyCard = {
   id: number;
+  position: number;
   text: string;
   caught: boolean;
   incoming?: boolean;
 };
 
-/** Refill just the vacated lane. Prefer words absent from the whole board,
- * including the card which has just left. Small first topics may run out. */
+/** All lanes draw from the same deck. Take the next unused card even when
+ * two lanes finish during the same render. On wrap, skip cards still in play. */
 export function refillLane(
   cards: FlyCard[],
   previous: FlyCard,
   id: number,
-  pool: string[],
-  random: number,
+  deck: string[],
+  incoming = true,
 ): FlyCard[] {
   const lane = cards.findIndex((card) => card.id === previous.id && card.caught === previous.caught);
-  if (lane < 0) return cards;
-  const available = pool.filter((word) => cards.every((card) => card.text !== word));
-  const other = pool.filter((word) => word !== previous.text);
-  const choices = available.length ? available : other.length ? other : pool;
-  const text = choices[Math.floor(random * choices.length)];
+  if (lane < 0 || !deck.length) return cards;
+  let position = Math.max(...cards.map((card) => card.position)) + 1;
+  const limit = position + deck.length;
+  while (position < limit && cards.some((card) => card.text === deck[position % deck.length]))
+    position++;
+  const text = deck[position % deck.length];
   return cards.map((card, i) =>
-    i === lane ? { id, text, caught: false, incoming: true } : card,
+    i === lane ? { id, position, text, caught: false, incoming } : card,
   );
 }
 

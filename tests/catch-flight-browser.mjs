@@ -61,7 +61,16 @@ try {
       assert.deepEqual(await score(),start.map(n=>n+1));
       await page.locator('.catch-token.caught').waitFor({state:'detached'});
       await ready();
-      assert.notEqual((await words())[1],next[1]);
+      const current = await words();
+      const seen = new Set([...first,next[0],current[1]]);
+      assert.equal(seen.size,5,'missed or caught card returned on another lane');
+      await tokens.evaluateAll(els=>els.forEach(el=>el.getAnimations()[0].finish()));
+      await page.waitForFunction(old=>[...document.querySelectorAll('.catch-token')].every(el=>!old.includes(el.dataset.token)),current);
+      await ready();
+      for (const word of await words()) {
+        assert(!seen.has(word),'missed card recycled early: '+word);
+        seen.add(word);
+      }
       await page.evaluate(()=>window.qaLesson.update('flySpeed',2));
       await ready();
       await page.waitForFunction(()=>document.querySelector('.catch-token').getAnimations()[0]?.playbackRate===2);

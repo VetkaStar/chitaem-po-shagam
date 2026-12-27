@@ -502,6 +502,27 @@ act((m) => m.submit());
 assert.equal(model.stars, catchStars + 1);
 console.log('PASS catch integration: card, award, history and repeated submit');
 
+const { refillLane } = load(path.join(root, 'features/lesson/lesson-catch-actions.ts'));
+for (const size of [1, 2, 3, 4, 26, 33, 104]) {
+  const deck = Array.from({ length: size }, (_, i) => String(i));
+  const lanes = Math.min(3, Math.max(1, size - 1));
+  let board = deck.slice(0, lanes).map((text, position) => ({
+    id: position, position, text, caught: false,
+  }));
+  const dealt = board.map(card => card.text);
+  for (let id = lanes; id < size * 3; id++) {
+    const lane = (id * 7 + Math.floor(id / 3)) % lanes;
+    const previous = board[lane];
+    board = refillLane(board, previous, id, deck);
+    assert.equal(new Set(board.map(card => card.text)).size, lanes);
+    if (size > 1) assert.notEqual(board[lane].text, previous.text);
+    assert.equal(refillLane(board, previous, id + 1, deck), board, 'stale flight end');
+    dealt.push(board[lane].text);
+  }
+  assert.deepEqual(dealt.slice(0, size), deck);
+}
+console.log('PASS flying cards: no early repeat, duplicate lane or stale replacement across small and large topics');
+
 // Fast full-word results must finish the visual guide, including a selected first syllable.
 act((m) => {
   m.update('unit', 0);

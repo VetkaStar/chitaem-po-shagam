@@ -21,7 +21,7 @@ import { freshWordDeck, wordParts } from '@/content/word-bank';
 import { availableFamilies, familyForTopic } from '@/content/word-families';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { levels, pictures, breaks, checkTyped } from '@/lib/learning';
-import { wordPool, makeDeck } from '@/lib/session';
+import { wordPool, makeDeck, shuffled } from '@/lib/session';
 import { SlowReadingAttempt, advanceFinalReading } from '@/lib/slow-reading';
 import { findTypo, type TypoHint } from '@/lib/typo';
 
@@ -722,16 +722,20 @@ export function useLesson() {
     }
   }
 
+  const flightDeck = useMemo(
+    () => mode === 'fly' ? [...new Set([...deck, ...shuffled(pool)])] : [],
+    [mode, deck, pool],
+  );
   useEffect(() => {
     if (mode !== 'fly' || done) return;
     caughtIds.current.clear();
     // Keep a spare for the next flight when a beginner topic has only
     // two or three distinct cards. Never fill the board with duplicates.
-    const laneCount = Math.min(3, Math.max(1, pool.length - 1));
-    const first = [...new Set([...deck, ...pool])].slice(0, laneCount);
-    setFlyCards(first.map((text) => ({ id: flyNext.current++, text, caught: false })));
+    const laneCount = Math.min(3, Math.max(1, flightDeck.length - 1));
+    const first = flightDeck.slice(0, laneCount);
+    setFlyCards(first.map((text, position) => ({ id: flyNext.current++, position, text, caught: false })));
     setFlyInputStatus('Напечатай любую карточку, которую видишь.');
-  }, [mode, stage, settings.unit, done, deck, pool]);
+  }, [mode, stage, settings.unit, done, flightDeck]);
   function flyPast(card: FlyCard) {
     if (mode !== 'fly' || done || card.caught || caughtIds.current.has(card.id)) return;
     if (checkTyped(answer, card.text)) {
@@ -739,8 +743,7 @@ export function useLesson() {
       setFlyInputStatus('Карточка уплыла. Лови следующую!');
     }
     const id = flyNext.current++;
-    const random = Math.random();
-    setFlyCards((cards) => refillLane(cards, card, id, pool, random));
+    setFlyCards((cards) => refillLane(cards, card, id, flightDeck));
   }
   useEffect(() => {
     if (mode !== 'fly' || paused || rest || parent || done) return;
@@ -749,18 +752,17 @@ export function useLesson() {
     const t = setTimeout(() => {
       for (const card of caught) {
         const id = flyNext.current++;
-        const random = Math.random();
-        setFlyCards((cards) => refillLane(cards, card, id, pool, random));
+        setFlyCards((cards) => refillLane(cards, card, id, flightDeck));
       }
     }, 1000);
     return () => clearTimeout(t);
-  }, [flyCards, mode, paused, rest, parent, done, pool]);
+  }, [flyCards, mode, paused, rest, parent, done, flightDeck]);
   function otherCards() {
-    const current = new Set(flyCards.map((card) => card.text));
-    const others = pool.filter((word) => !current.has(word));
-    const size = flyCards.length;
-    const next = makeDeck(others.length >= size ? others : pool, size);
-    setFlyCards(next.map((text) => ({ id: flyNext.current++, text, caught: false })));
+    const next = flyCards.reduce(
+      (cards, card) => refillLane(cards, card, flyNext.current++, flightDeck, false),
+      flyCards,
+    );
+    setFlyCards(next);
     setAnswer('');
     setFlyInputStatus('Лови новые!');
   }
@@ -842,7 +844,9 @@ export function useLesson() {
     setRepeatEpoch((n) => n + 1);
     if (mode === 'fly') {
       caughtIds.current.clear();
-      setFlyCards(flyCards.map(({ text }) => ({ id: flyNext.current++, text, caught: false })));
+      setFlyCards(flyCards.map(({ text, position }) => ({
+        id: flyNext.current++, position, text, caught: false,
+      })));
       setFlyInputStatus('Попробуй эти карточки ещё раз.');
     }
   }

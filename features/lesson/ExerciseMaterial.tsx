@@ -41,10 +41,7 @@ export default function ExerciseMaterial({
   rest: boolean;
   done: boolean;
   stage: Stage;
-  picture:
-    | { word: string; icon: string; hint: string; accept?: undefined }
-    | { word: string; icon: string; hint: string; accept: string[] }
-    | null;
+  picture: import('../../lib/learning').Picture | null;
   scene: boolean;
   target: string;
   setScene: Dispatch<SetStateAction<boolean>>;
@@ -72,10 +69,10 @@ export default function ExerciseMaterial({
           className={'catch-game ' + (!settings.motion ? 'still' : '')}
           aria-label="Дорожки с карточками"
         >
-          <div className="catch-instruction">
-            {flyCards.length > 1 ? 'Можно ловить в любом порядке' : 'Поймай карточку'}
-          </div>
-          {flyCards.map((card, lane) => (
+          {flyCards.length > 1 && <div className="catch-instruction">Можно ловить в любом порядке</div>}
+          {flyCards.map((card, lane) => card.missed ? (
+            <div className="catch-lane missed" key={lane}>Карточка уплыла →</div>
+          ) : (
             <div className="catch-lane" key={lane}>
               <div
                 key={card.id}
@@ -91,7 +88,7 @@ export default function ExerciseMaterial({
                 }}
               >
                 {stage === 'letters' ? (
-                  <LetterDisplay letter={card.text} settings={settings} compact />
+                  <LetterDisplay letter={card.text} settings={settings} />
                 ) : (
                   <span>{card.text}</span>
                 )}
@@ -163,7 +160,8 @@ export default function ExerciseMaterial({
                     ? /[АЕЁИОУЫЭЮЯ]/.test(char)
                       ? 'vowel'
                       : 'consonant'
-                    : '') + (mistakes > 0 && i === 0 ? ' first-focus' : '')
+                    : '') + (mistakes > 0 && i === 0 ? ' first-focus' : '') +
+                  (mode === 'read' && i < speechProgress ? ' heard-letter' : '')
               }
             >
               {char === '·' ? ' ' : char}

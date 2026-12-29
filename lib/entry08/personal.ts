@@ -1,4 +1,5 @@
 import type { EntryState } from './types';
+import { nextExample, practiceCount, practiceOrder, taskHint } from './practice.js';
 import type {
   Episode,
   Node,
@@ -54,6 +55,11 @@ export interface PersonalRun {
   visit: { id: string; number: number; used: number; budget: number };
   completedSteps: string[];
   completedEpisodes: string[];
+  /** Local practice only. These examples do not grant any curriculum skill. */
+  practisedEpisodes?: string[];
+  interests?: string[];
+  familiarLetters?: string[];
+  letterChoice?: string;
   observations: PersonalObservation[];
   promptedTargets: string[];
   exposedTaskIds: string[];
@@ -74,6 +80,9 @@ export interface PersonalRun {
     pendingUnit: boolean;
     hintShown: boolean;
     choiceReading?: boolean;
+    retryPhase?: 'read' | 'question' | 'answer';
+    orderKey?: string;
+    transformed?: boolean;
     speechIssue?: PersonalSpeechIssue | null;
     audio: { id: string; scope: 'instruction' | 'target' | 'option' } | null;
   } | null;
@@ -138,6 +147,16 @@ export interface PersonalView {
   sourceTaskId: string | null;
   mode: 'read' | 'listen' | 'shared';
   nextTitle?: string | null;
+  practiceTitle?: string | null;
+  practiceCount?: number;
+  canRetry?: boolean;
+  retryPrompt?: string;
+  supportText?: string;
+  finished?: boolean;
+  summary?: string;
+  illustration?: string;
+  explanation?: string;
+  retryExample?: boolean;
   nextBlockedReason?: string | null;
   transformText?: string;
   speechIssue?: PersonalSpeechIssue | null;
@@ -146,7 +165,7 @@ export interface PersonalView {
 export type EntryForPersonal = {
   id: string;
   visit: { id: string; number: number; used: number; budget: number };
-  config: { program: string };
+  config: { program: string; interests?: string[] };
   [key: string]: unknown;
 };
 const clone = <T>(value: T): T => structuredClone(value);
@@ -208,15 +227,16 @@ export function startPersonal(
   bank: unknown,
   curriculum: PersonalCurriculum,
   profile: Record<string, unknown>,
+  reposition = false,
 ): PersonalRun {
   const saved = (
     profile.personalPath08 as
       | Record<string, Partial<PersonalRun> & Record<string, unknown>>
       | undefined
   )?.[entry.id];
-  if (saved?.version === '0.8.1' && saved.cursor && saved.visit)
+  if (!reposition && saved?.version === '0.8.1' && saved.cursor && saved.visit)
     return clone(saved as PersonalRun);
-  const plan = learningPlan(entry, bank, curriculum, profile);
+  const plan = learningPlan(entry, bank, curriculum, reposition ? { ...profile, personalPath08: undefined } : profile);
   // The supplied adapter stored a flat preview cursor. Preserve its authored
   // episode, but replay it as a real lesson: preview frames prove no answers.
   const legacyEpisode =
@@ -244,11 +264,14 @@ export function startPersonal(
     : { ...plan.cursor, provisional: true as const };
   const run: PersonalRun = {
     version: '0.8.1',
-    ...(saved ? { legacyPreview: clone(saved) } : {}),
+    ...(saved && !saved.version ? { legacyPreview: clone(saved) } : {}),
     entryId: entry.id,
     revision: 0,
     cursor,
-    visit: clone(entry.visit),
+    // The introduction has its own budget. A first lesson never starts in debt.
+    visit: { ...entry.visit, used: 0, id: entry.id + ':personal:v1', number: 1 },
+    interests: [...(entry.config.interests ?? [])],
+    practisedEpisodes: [],
     completedSteps: [],
     completedEpisodes: [],
     observations: [],
@@ -260,6 +283,17 @@ export function startPersonal(
     serial: 0,
     proposedNodeId: null,
   };
+  if (reposition && saved?.version === '0.8.1' && saved.visit) {
+    // Explicit new starting point, preserving all prior observations and identities.
+    const old = clone(saved as PersonalRun);
+    Object.assign(run, {
+      revision: old.revision, completedSteps: old.completedSteps, completedEpisodes: old.completedEpisodes,
+      observations: old.observations, practisedEpisodes: old.practisedEpisodes ?? [],
+      exposedTaskIds: old.exposedTaskIds, serial: old.serial,
+      ...(old.legacyPreview ? { legacyPreview: old.legacyPreview } : {}),
+      visit: { ...run.visit, id: entry.id + ':personal:v' + (old.visit.number + 1), number: old.visit.number + 1 },
+    });
+  }
   // Entry prompts are carried forward: an echoed answer is never independent evidence.
   const prompts = entry.prompts as { target: string }[] | undefined;
   run.promptedTargets = [
@@ -290,6 +324,13 @@ function observe(
     verifier,
     ...(meaning ? { meaning } : {}),
   });
+  if ((result === 'correct' && task.kind !== 'read' && !active.choiceReading) ||
+      (active.transformed && result === 'unassessed')) {
+    run.practisedEpisodes = [...new Set([...(run.practisedEpisodes ?? []), run.cursor.episodeId])];
+  }
+  if (result === 'incorrect' &&
+      (active.phase === 'answer' || active.phase === 'question' || active.phase === 'read'))
+    active.retryPhase = active.phase;
   active.phase = 'feedback';
   active.result = result;
   active.captureId = null;
@@ -361,8 +402,12 @@ export type PersonalReadiness = Pick<Profile,
 /** A provisional readiness check; never writes confirmed skills or assumes letter/function knowledge. */
 export function personalNextReadiness(
   run: PersonalRun, c: PersonalCurriculum, profile?: PersonalReadiness,
+  practice = false,
 ): { available: { nodeId: string; episodeIds: string[] } | null; reason: string | null } {
-  const nodeId = proposed(run, c);
+  const next = c.nodes[run.cursor.nodeId]?.defaultNext;
+  const nodeId = practice
+    ? run.episodeComplete && practiceCount(run, c) >= 2 && c.nodes[next] ? next : null
+    : proposed(run, c);
   if (!nodeId) return { available: null, reason: null };
   if (!profile) return { available: null, reason: 'Не удалось проверить подготовку. Откройте дорожку ещё раз.' };
   const node = c.nodes[nodeId];
@@ -420,6 +465,8 @@ export function nextPersonal(
     newVisit?: boolean;
     continueEpisode?: boolean;
     acceptProposed?: boolean;
+    advancePractice?: boolean;
+    repeatEpisode?: boolean;
     profile?: PersonalReadiness;
     visitBudget?: 3 | 5;
   } = {},
@@ -452,10 +499,13 @@ export function nextPersonal(
     run.cursor.stepIndex++;
   }
   if (run.episodeComplete) {
-    if (!options.continueEpisode && !options.acceptProposed) return run;
-    const available = options.acceptProposed ? availablePersonalNext(run, c, options.profile) : null;
+    const advance = options.acceptProposed || options.advancePractice;
+    if (!options.continueEpisode && !options.repeatEpisode && !advance) return run;
+    const available = advance
+      ? personalNextReadiness(run, c, options.profile, !!options.advancePractice).available
+      : null;
     // Recheck current profile at acceptance: a saved offer may be stale.
-    if (options.acceptProposed && !available) {
+    if (advance && !available) {
       run.proposedNodeId = null;
       return touched(run);
     }
@@ -463,9 +513,8 @@ export function nextPersonal(
     const node = c.nodes[nodeId];
     if (!node) throw new Error('PERSONAL_NODE_MISSING');
     const episodes = available?.episodeIds ?? node.episodeIds.filter((id) => c.episodes[id]);
-    const unseen = episodes.find((id) => !run.completedEpisodes.includes(id));
-    const currentIndex = episodes.indexOf(run.cursor.episodeId);
-    const episodeId = unseen ?? episodes[(currentIndex + 1) % episodes.length];
+    const episodeId = options.repeatEpisode && !advance && episodes.includes(run.cursor.episodeId)
+      ? run.cursor.episodeId : nextExample(episodes, c, run);
     if (!episodeId) throw new Error('PERSONAL_EPISODE_MISSING');
     run.cursor = {
       ...run.cursor,
@@ -563,9 +612,14 @@ export function personalView(
   c: PersonalCurriculum,
   profile?: PersonalReadiness,
 ): PersonalView {
-  const { step, task } = source(run, c),
+  const { step, task, episode } = source(run, c),
     active = run.active;
   const readiness = run.episodeComplete ? personalNextReadiness(run, c, profile) : null;
+  const practice = run.episodeComplete && !readiness?.available
+    ? personalNextReadiness(run, c, profile, true) : null;
+  const wrong = !run.paused && active?.phase === 'feedback' && active.result === 'incorrect';
+  const orderKey = (active?.orderKey ?? active?.instanceId ?? '') + ':' +
+    (task?.id ?? '') + ':' + (active?.questionIndex ?? 0);
   const question =
     task?.answer.kind === 'question_set'
       ? task.answer.questions[active?.questionIndex ?? 0]
@@ -575,14 +629,28 @@ export function personalView(
   const preview = active?.phase === 'info';
   const listening = !!task && step?.mode === 'listen' && !active?.choiceReading;
   const finished = run.episodeComplete && c.nodes[run.cursor.nodeId]?.defaultNext === 'COMPLETE';
+  const done = run.episodeComplete && (!!run.practisedEpisodes?.includes(episode.id) || !!readiness?.available);
+  const introduce = preview && ['meaning_anchor','show_whole','model_blend'].includes(step?.action ?? '');
+  const isDefinition = introduce && step?.action === 'meaning_anchor';
+  const summary = run.episodeComplete
+    ? done ? 'Задание выполнено!' : 'Попробуем ещё раз?'
+    : undefined;
   const instruction = () => {
     if (run.paused) return 'Сделаем перерыв. Место сохранено.';
-    if (finished) return 'Это последний шаг дорожки. Можно повторить его или выбрать тренажёр.';
-    if (!step) return 'Занятие завершено.';
+    if (finished) return 'Это последний шаг дорожки. Выбери ещё один рассказ или потренируйся в другом разделе.';
+    if (!step) {
+      const available = readiness?.available ?? practice?.available;
+      if (available) return 'Следующий шаг — ' + c.nodes[available.nodeId].title + '.';
+      if (readiness?.reason || practice?.reason) return readiness?.reason ?? practice?.reason ?? '';
+      return practiceCount(run,c) ? 'Ещё один верный пример — и можно перейти дальше.' :
+        'Выполни два разных примера, чтобы перейти к следующему шагу.';
+    }
+    if (isDefinition) return 'Что значит это слово?';
     if (preview || !task) return INFO_INSTRUCTIONS[step.action] ?? 'Посмотри на пример.';
     if (active?.phase === 'question') return question?.prompt ?? task.assistantPrompt;
     if (active?.choiceReading || (task.kind === 'transform' && active?.phase === 'read')) return 'Прочитай.';
     if (listening) return 'Послушай пример. Потом ответь на вопрос.';
+    if (task.kind === 'compose') return task.learnerText.length === 2 ? 'Собери слог из букв.' : 'Собери слово из частей.';
     return TASK_INSTRUCTIONS[task.kind] ?? task.assistantPrompt;
   };
   return {
@@ -598,8 +666,17 @@ export function personalView(
     instanceId: active?.instanceId ?? null,
     // Episode titles include the answer or even a passage intended for listening.
     title: c.nodes[run.cursor.nodeId].title,
+    illustration: introduce ? step?.visibleText : undefined,
+    explanation: isDefinition ? step?.spokenText : undefined,
+    summary, retryExample: run.episodeComplete && !done,
     nextTitle: readiness?.available ? c.nodes[readiness.available.nodeId].title : null,
-    nextBlockedReason: readiness?.reason ?? null,
+    practiceTitle: practice?.available ? c.nodes[practice.available.nodeId].title : null,
+    practiceCount: run.episodeComplete ? practiceCount(run, c) : undefined,
+    finished,
+    canRetry: wrong && !!active?.retryPhase,
+    retryPrompt: wrong && active.retryPhase === 'question' ? question?.prompt ?? task?.assistantPrompt : undefined,
+    supportText: !listening && (wrong || active?.hintShown) ? question?.support : undefined,
+    nextBlockedReason: readiness?.reason ?? practice?.reason ?? null,
     instruction: instruction(),
     text: listening || run.paused
       ? ''
@@ -610,13 +687,16 @@ export function personalView(
         : (step?.visibleText ?? ''),
     taskKind: task?.kind ?? null,
     phase: active?.phase ?? 'info',
-    options: showOptions ? clone(question?.options ?? task?.options ?? []) : [],
+    options: showOptions
+      ? practiceOrder(clone(question?.options ?? task?.options ?? []), orderKey)
+      : [],
     tokens:
-      task?.kind === 'compose' ? clone(task.partTokens ?? []).reverse() : [],
+      task?.kind === 'compose' ? practiceOrder(clone(task.partTokens ?? []), orderKey) : [],
     lines: listening || run.paused
       ? []
       : clone(task?.lines ?? (task ? [task.learnerText] : [])),
-    hint: !run.paused && !listening && active?.hintShown ? (task?.hints[0] ?? null) : null,
+    hint: !run.paused && !listening && task && active && (active.hintShown || wrong)
+      ? taskHint(task, active.questionIndex) : null,
     speechIssue: clone(active?.speechIssue ?? null),
     audioAvailable: !!(task || step?.spokenText),
     canContinue: preview || active?.phase === 'feedback',
@@ -670,6 +750,24 @@ export function cancelPersonalMedia(previous: PersonalRun): PersonalRun {
 export function pausePersonal(previous: PersonalRun): PersonalRun {
   const run = cancelPersonalMedia(previous);
   run.paused = true;
+  return touched(run);
+}
+
+/** Re-open just the missed part. Keep the failed observation and a stable button order. */
+export function retryPersonal(previous: PersonalRun): PersonalRun {
+  const active = previous.active;
+  if (previous.paused || active?.phase !== 'feedback' || active.result !== 'incorrect' || !active.retryPhase)
+    return previous;
+  const run = clone(previous);
+  run.active = {
+    ...active, instanceId: run.entryId + ':personal:' + ++run.serial,
+    orderKey: active.orderKey ?? active.instanceId, phase: active.retryPhase,
+    hintShown: true, assisted: true, retries: 0,
+    reading: null, result: null, meaningCorrect: true,
+    captureId: null, speechIssue: null, audio: null,
+  };
+  delete run.active.retryPhase;
+  delete run.active.readingVerifier;
   return touched(run);
 }
 
@@ -806,11 +904,12 @@ export function answerPersonal(
     correct = sameSet(answer.optionIds, expected);
     a.meaningCorrect = a.meaningCorrect && correct;
     if (
-      q &&
+      correct && q &&
       task.answer.kind === 'question_set' &&
       a.questionIndex + 1 < task.answer.questions.length
     ) {
       a.questionIndex++;
+      a.hintShown = false;
       return openQuestion(run);
     }
     return observe(
@@ -856,6 +955,7 @@ export function answerPersonal(
   } else if (answer.kind === 'transform' && task.answer.kind === 'exact') {
     correct = normalized(answer.value ?? '') === normalized(task.answer.value);
     if (correct) {
+      a.transformed = true;
       a.phase = 'read';
       return touched(run);
     }

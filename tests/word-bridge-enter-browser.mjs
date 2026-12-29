@@ -22,7 +22,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('reading-steps-v3', JSON.stringify({
-    settings: { unit: 0, curriculumVersion: 2, sound: false, autoSpeech: false, autoAdvance: true, autoAdvanceSeconds: 120, motion: false, breakEvery: 0, breakMinutes: 0, length: 7 },
+    settings: { unit: 0, curriculumVersion: 3, sound: false, autoSpeech: false, autoAdvance: true, autoAdvanceSeconds: 120, motion: false, breakEvery: 0, breakMinutes: 0, length: 3 },
     stars: 0, history: [], recentWords: {},
   })));
   await page.route('**/__bridge.html*', route => route.fulfill({ contentType: 'text/html', body: html }));

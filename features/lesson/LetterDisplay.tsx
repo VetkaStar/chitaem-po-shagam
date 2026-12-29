@@ -1,12 +1,11 @@
 import { names, type Settings } from './config';
+import { expectsName } from './letter-practice';
 export default function LetterDisplay({
   letter,
   settings,
-  compact = false,
 }: {
   letter: string;
   settings: Pick<Settings, 'letterMode' | 'letterCase' | 'color'>;
-  compact?: boolean;
 }) {
   const lower = letter.toLocaleLowerCase('ru');
   const special: Record<string, string> = {
@@ -18,36 +17,33 @@ export default function LetterDisplay({
     Ю: 'й’у',
     Я: 'й’а',
   };
-  const sound = /[ЪЬ]/.test(letter) ? '—' : `[${special[letter] ?? lower}]`;
+  const byName = expectsName(letter, settings.letterMode);
   return (
     <div className="letter-display">
       <div
         className={
           'reading ' +
-          (settings.color
+          (settings.color && !/[ЪЬ]/.test(letter)
             ? /[АЕЁИОУЫЭЮЯ]/.test(letter)
               ? 'vowel'
               : 'consonant'
             : '')
         }
       >
-        {settings.letterMode === 'sounds'
-          ? sound
+        {!byName
+          ? `[${special[letter] ?? lower}]`
           : settings.letterCase === 'upper'
             ? letter
             : settings.letterCase === 'lower'
               ? lower
               : `${letter} ${lower}`}
       </div>
-      {settings.letterMode === 'alphabet' && (
+      {byName && (
         <p className="letter-name">
           {/[ЪЬЙ]/.test(letter)
-            ? `${compact ? '' : 'Название: '}${names[letter].toLowerCase()}`
+            ? names[letter].toLowerCase()
             : `[${(names[letter] ?? letter).toLowerCase()}]`}
         </p>
-      )}
-      {settings.letterMode === 'sounds' && /[ЕЁЮЯ]/.test(letter) && (
-        <p>Так звучит в начале слова. После согласной — иначе.</p>
       )}
     </div>
   );

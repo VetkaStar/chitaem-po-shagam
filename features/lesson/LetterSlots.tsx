@@ -1,6 +1,7 @@
 'use client';
 import type { VisionMode } from '@/lib/vision';
 import { plural } from '@/lib/plural';
+import { focusTaskControl } from './task-focus';
 import { useEffect, useRef } from 'react';
 export default function LetterSlots({
   target,
@@ -21,7 +22,7 @@ export default function LetterSlots({
 }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   useEffect(() => {
-    if (!disabled) refs.current[0]?.focus({ preventScroll: true });
+    if (!disabled) focusTaskControl(refs.current[0]);
   }, [disabled, target]);
   const chars = Array.from(value.padEnd(target.length, ' ')).slice(
     0,

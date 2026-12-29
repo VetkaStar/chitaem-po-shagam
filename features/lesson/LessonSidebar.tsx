@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useState, useRef } from 'react';
-import { ChevronDown, Info, Leaf, Settings2, UserRound, X } from 'lucide-react';
+import { ChevronDown, Gamepad2, Info, Leaf, Settings2, UserRound, X } from 'lucide-react';
 import { navigationSections as sections, navigationSectionId } from '../trainers/navigation';
 import type { LessonModel } from './use-lesson';
 export default function LessonSidebar({
@@ -10,6 +10,7 @@ export default function LessonSidebar({
   onSelect,
   onAbout,
   onCabinet,
+  onGames,
   onClose,
   open = false,
   disabled = false,
@@ -20,6 +21,7 @@ export default function LessonSidebar({
   onSelect: (id: string) => void;
   onAbout: () => void;
   onCabinet: () => void;
+  onGames: () => void;
   onClose: () => void;
   open?: boolean;
   disabled?: boolean;
@@ -164,6 +166,15 @@ export default function LessonSidebar({
           >
             <Leaf size={18} />
             <span>Разминка</span>
+          </button>
+          <button
+            className="app-nav-quiet games-shortcut"
+            aria-label="Игротека"
+            title="Игротека"
+            onClick={() => { onClose(); onGames(); }}
+          >
+            <Gamepad2 size={18} />
+            <span>Игротека</span>
           </button>
           <button
             className={

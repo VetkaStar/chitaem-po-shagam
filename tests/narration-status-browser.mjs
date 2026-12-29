@@ -39,7 +39,8 @@ try {
       contentType: 'text/javascript',
       body: `
         export function startLocalSpeech(callbacks) {
-          queueMicrotask(() => callbacks.onReady());
+          window.micCallbacks = callbacks;
+          queueMicrotask(() => callbacks.onStatus('Загружаю русскую модель: 34%'));
           return { abort() {}, setEnabled(enabled) { window.micEnabled = enabled; } };
         }`,
     }));
@@ -57,7 +58,7 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const body = card.querySelector('.task-card-body');
       const selectors = '.exercise-top, .lesson-bars, .task-card-body, .task-card-material, .task-line, ' +
-        '.task-instruction, .reading, .catch-game, .catch-lane, input, .feedback, .voice-orbit, ' +
+        '.task-instruction, .reading, .catch-game, .catch-lane, input, .feedback, .mic-signal, ' +
         '.task-card-actions, .text-reading-viewport, button';
       return {
         scroll: [scrollX, scrollY, body.scrollTop, body.scrollHeight, document.documentElement.scrollWidth],
@@ -123,10 +124,24 @@ try {
     await check('type', button('Послушать инструкцию'));
     await tab('Читаю');
     await check('read', button('Послушать образец'));
+    const anchors = async () => {
+      await geometry();
+      return card.evaluate(node => ['.task-line', '.reading', '.material-tools', '.task-card-actions .primary']
+        .map(selector => {
+          const r = node.querySelector(selector).getBoundingClientRect();
+          return [selector, r.x, r.y, r.width, r.height];
+        }));
+    };
+    const read = await anchors();
     await button('Начать урок с микрофоном').click();
+    await card.getByText('Готовлю микрофон… 34%').waitFor();
+    assert.deepEqual(await anchors(), read, width + ' shifted while preparing mic');
+    await page.evaluate(() => window.micCallbacks.onReady());
     await page.waitForFunction(() => window.micEnabled === true);
+    assert.deepEqual(await anchors(), read, width + ' shifted while listening');
     await check('mic', button('Озвучить задание'));
     await button('Выключить микрофон').click();
+    assert.deepEqual(await anchors(), read, width + ' shifted after mic stopped');
     await tab('Отвечаю');
     await check('answer', button('Послушать слово'));
     for (const [section, trainer, action] of [

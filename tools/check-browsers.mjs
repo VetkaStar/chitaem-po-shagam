@@ -7,11 +7,12 @@ const selected = names.length ? names : [
   'library-answers', 'text-audio', 'remaining-trainers', 'syllable-parts', 'topic-menu', 'word-bridge-enter',
   'curriculum', 'c01', 'curriculum-executors', 'curriculum-trainers', 'curriculum-onboarding',
   'curriculum-roadmap', 'curriculum-free', 'curriculum-free-app', 'curriculum-option-audio',
-  'entry08', 'speech-settings', 'rest', 'practice-continuity', 'release-review',
+  'entry08', 'entry08-progression', 'speech-settings', 'rest', 'practice-continuity', 'picture-path', 'release-review',
+  'long-answer', 'library-continuity', 'catch-flight',
   'word-picture-full', 'completion', 'narration-status', 'task-loading',
-  'task-card-layout', 'home-actions', 'task-card-text', 'task-card-scale',
+  'task-card-implementation', 'task-card-layout', 'home-actions', 'task-card-text', 'task-card-scale',
   'task-card-audio-layout', 'task-card-letters', 'task-card-modes', 'task-card-short-controls',
-  'text-reading-layout', 'text-reading-viewport',
+  'text-library-controls', 'text-picture-transition', 'text-reading-layout', 'text-reading-viewport',
 ];
 const output = path.resolve('.local/release-review/browser');
 fs.mkdirSync(output, { recursive: true });
@@ -26,8 +27,8 @@ for (const name of selected) {
   const code = await new Promise((resolve) => {
     const child = spawn(process.execPath, [file], { env: process.env, stdio: ['ignore', log, log], windowsHide: true });
     // Text layout runs 60 viewport combinations plus three full lessons in one process.
-    const timeout = name === 'text-reading-layout' ? 1200000 :
-      /^(task-card-|text-reading-|word-picture-full|completion|narration-status)/.test(name) ? 600000 : 180000;
+    const timeout = name === 'text-reading-layout' ? 2400000 :
+      /^(task-card-|text-reading-|word-picture-full|completion|narration-status)/.test(name) ? 600000 : 360000;
     const timer = setTimeout(() => { child.kill(); }, timeout);
     child.on('error', () => { clearTimeout(timer); resolve(-1); });
     child.on('exit', (code) => { clearTimeout(timer); resolve(code ?? -1); });

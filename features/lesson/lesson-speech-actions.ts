@@ -8,6 +8,7 @@ import { SlowReadingAttempt } from '@/lib/slow-reading';
 import { classifyUtterance } from '@/lib/feedback';
 
 import { Stage, Feedback, Settings, names } from './config';
+import { expectsName } from './letter-practice';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
 /** Extracted action: state remains owned by useLesson. */
@@ -75,6 +76,8 @@ export function createSpeechHandler(context: {
     )
       return;
     setSpeechPreview(0);
+    const byName = stage === 'letters' && expectsName(target, settings.letterMode);
+    const expected = byName ? names[target] || target : target;
     if (r.experimental) {
       if (classifyUtterance(r.text ?? '', 0, '', []).kind === 'rest') {
         stop();
@@ -84,8 +87,6 @@ export function createSpeechHandler(context: {
       if (r.model?.startsWith('gigaam-ctc') && belowSpeechThreshold(r.confidenceScore, settings.speechConfidenceThreshold)) {
         setAttemptStatus('Не удалось уверенно распознать. Попробуй ещё раз.'); return;
       }
-      const expected = stage === 'letters' && settings.letterMode === 'alphabet'
-        ? names[target] || target : target;
       if (exactSpeechAnswer(r.text ?? '', expected)) {
         setReadingPart(null);
         setAttemptStatus('');
@@ -122,14 +123,14 @@ export function createSpeechHandler(context: {
         : 0;
     if (
       stage === 'letters' &&
-      settings.letterMode === 'sounds' &&
+      !byName &&
       names[target] &&
       text.trim().toUpperCase() === names[target] &&
       confidence >= 0.8
     ) {
       setFeedback({
         kind: 'neutral',
-        text: `Ты назвал букву: ${names[target]}. А сейчас попробуй произнести её звук, без названия.`,
+        text: 'Ты назвал букву. Попробуй сказать только звук.',
       });
       return;
     }
@@ -140,15 +141,9 @@ export function createSpeechHandler(context: {
     const verdict = classifyUtterance(
       text,
       confidence,
-      stage === 'letters' && settings.letterMode === 'alphabet'
-        ? names[target] || target
-        : target,
-      stage === 'letters' && settings.letterMode === 'alphabet'
-        ? candidates.map((x) => names[x] || x)
-        : candidates,
-      stage === 'letters' && settings.letterMode === 'alphabet' && names[target]
-        ? [names[target]]
-        : [],
+      expected,
+      byName ? candidates.map((x) => names[x] || x) : candidates,
+      byName && names[target] ? [names[target]] : [],
     );
     if (verdict.kind === 'rest') {
       stop();
@@ -201,7 +196,9 @@ export function createSpeechHandler(context: {
     }
     if (verdict.kind === 'ignore') {
       setAttemptStatus(
-        'Звук услышан. Попробуй прочитать слово на карточке — можно по частям.',
+        stage === 'letters'
+          ? byName ? 'Скажи название целиком.' : 'Скажи звук ещё раз.'
+          : 'Звук услышан. Попробуй прочитать слово на карточке — можно по частям.',
       );
       return;
     }

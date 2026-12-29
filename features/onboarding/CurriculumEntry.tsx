@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import type { CurriculumPortalProps } from './CurriculumPortal.js';
+import StudyLoading from './StudyLoading';
 /** Fetch the optional screen only on entry; failed chunk requests can be retried. */
 export default function CurriculumEntry(props: CurriculumPortalProps) {
   const [Screen, setScreen] =
@@ -21,26 +22,16 @@ export default function CurriculumEntry(props: CurriculumPortalProps) {
     };
   }, [attempt]);
   if (Screen) return <Screen {...props} />;
+  if (!error) return <StudyLoading onExit={props.onExit} />;
   return (
-    <section
-      className="portal-panel"
-      aria-label="Учебные программы"
-      aria-busy={!error}
-    >
+    <section className="portal-panel" aria-label="Учебные программы">
       <h1>Учебные программы</h1>
-      {error ? (
-        <div role="alert">
-          <p>Не удалось загрузить учебные программы.</p>
-          <button
-            type="button"
-            onClick={() => setAttempt((value) => value + 1)}
-          >
-            Повторить попытку
-          </button>
-        </div>
-      ) : (
-        <p role="status">Готовим учебные программы…</p>
-      )}
+      <div role="alert">
+        <p>Не удалось загрузить учебные программы.</p>
+        <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+          Повторить попытку
+        </button>
+      </div>
       <button type="button" onClick={props.onExit}>
         Все тренажёры
       </button>

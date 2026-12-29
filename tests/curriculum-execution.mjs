@@ -4,7 +4,10 @@ import { compileCurriculum, supplyText } from './curriculum-harness.mjs';
 
 const output = compileCurriculum();
 const mod = (name) => import(pathToFileURL(output + '/' + name));
-const { loadSupply } = await mod('lib/curriculum/loader.js');
+const { loadSupply, sha256 } = await mod('lib/curriculum/loader.js');
+const { upgradeProgress } = await mod('lib/progress/content-migration.js');
+const { canonicalJson } = await mod('lib/curriculum/editorial.js');
+const { nextExample } = await mod('lib/entry08/practice.js');
 const { validateState } = await mod('lib/progress/validation.js');
 const { createState } = await mod('lib/progress/state.js');
 const { CurriculumController } = await mod('features/curriculum/controller.js');
@@ -33,7 +36,9 @@ async function opened(initial) {
   await controller.beginVisit('execution-visit', 7);
   return { store, controller };
 }
-function officialFixture(episode, stepIndex = 0) {
+function officialFixture(episode, stepIndex = 0, supplyForTest = supply) {
+  const supply = supplyForTest;
+  const curriculum = supply.curriculum;
   const state = createState(supply, legacy, 'synthetic-execution-test');
   const node = curriculum.nodes[episode.nodeId];
   state.profile = engine.switchProgram(state.profile, episode.programId, curriculum);
@@ -151,4 +156,72 @@ await test('generic help exposes authored hints with their text already in saved
   assert.ok(store.state.profile.exposures.events.some((event) => event.promptedTexts.includes(engine.normalise(task.learnerText))));
 });
 
+await test('Story release keeps all tasks and active episode orders from the published bank', async () => {
+  const prior=supply.previous;
+  assert.equal(prior.registry.curriculumSha256,'fd6d8b848a0342d021d4871a7b3c233b1b1b2da9c2b0a8cc783cea6120d5a769');
+  for(const [id,item] of Object.entries(prior.curriculum.items))assert.deepEqual(curriculum.items[id],item);
+  for(const [id,ep] of Object.entries(prior.curriculum.episodes))assert.deepEqual(curriculum.episodes[id],ep);
+  assert.deepEqual(curriculum.programs,prior.curriculum.programs);
+  for(const id of ['p1.H04','p1.H05','p2.R05']) {
+    const node=prior.curriculum.nodes[id];
+    const ep=prior.curriculum.episodes[node.episodeIds[1]];
+    const state=officialFixture(ep,1,prior);
+    const pos=state.profile.programs[ep.programId];
+    pos.teachingOrder=[...node.episodeIds].reverse();
+    pos.episodeIndex=pos.teachingOrder.indexOf(ep.id);
+    const before=structuredClone(state);
+    const upgraded=upgradeProgress(state,supply);
+    assert(upgraded.migrated);
+    validateState(upgraded.state,supply);
+    const current=upgraded.state.profile.programs[ep.programId];
+    assert.deepEqual(current.teachingOrder.slice(0,pos.teachingOrder.length),pos.teachingOrder);
+    assert.equal(current.teachingOrder[current.episodeIndex],ep.id);
+    assert.equal(current.stepIndex,1);
+    assert.deepEqual(upgraded.state.profile.confirmedSkills,state.profile.confirmedSkills);
+    assert.deepEqual(before,state);
+    assert(!upgradeProgress(upgraded.state,supply).migrated);
+  }
+});
+await test('All 12 new stories have verifiable supports and the final transfer set stays fresh', async()=>{
+  const newTasks=tasks.filter(t=>t.id.startsWith('task.story.v1.'));
+  assert.equal(newTasks.length,12);
+  const texts = new Set(Object.values(supply.previous.curriculum.items).map(t=>t.learnerText));
+  for (const task of newTasks) {
+    const {contentHash,...content}=task;
+    assert.equal(contentHash,await sha256(canonicalJson(content)));
+    assert(!texts.has(task.learnerText));
+    texts.add(task.learnerText);
+    assert.equal(task.answer.questions.length,3);
+    for (const q of task.answer.questions) {
+      assert(task.learnerText.includes(q.support));
+      assert(q.skillIds.every(id=>curriculum.skills[id]));
+      assert.equal(new Set(q.options.map(o=>o.text)).size,3);
+      assert.equal(q.options.filter(o=>q.correctOptionIds.includes(o.id)).length,1);
+    }
+    assert.deepEqual(new Set(task.requiredLetters),new Set(task.learnerText.toUpperCase().match(/[А-ЯЁ]/gu)));
+    assert(task.requiredCapabilities.every(id=>curriculum.capabilitySupports[id]));
+  }
+  for(const id of ['p1.H04','p1.H05','p2.R05']){
+    const node=curriculum.nodes[id];
+    for (const tag of ['animals','everyday','technology','videogames']) {
+      const run={completedEpisodes:[],cursor:{episodeId:''},interests:[tag]};
+      const sampled=new Set();
+      for (let index=0;index<2;index++){
+        const eid=nextExample(node.episodeIds,curriculum,run);
+        const task=curriculum.items[curriculum.episodes[eid].steps.at(-1).itemId];
+        assert(task.interestTags.includes(tag));
+        if(id==='p1.H05') assert(!curriculum.nodes['p1.H04'].trainingIds.includes(task.id));
+        sampled.add(task.id);
+        run.completedEpisodes.push(eid);
+      }
+      assert.equal(sampled.size,2);
+    }
+    const first=curriculum.episodes[node.episodeIds[0]];
+    const { controller }=await opened(officialFixture(first));
+    const plan=await controller.planNext();
+    await controller.launch(plan);
+    assert.equal(controller.snapshot().profile.programs[first.programId].activeInfo.episodeId,first.id);
+    assert.equal(controller.visible().kind,'info');
+  }
+});
 console.log('Curriculum execution: ' + passed + ' scenarios passed');

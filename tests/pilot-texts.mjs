@@ -56,9 +56,16 @@ for (let unit=0;unit<levels.length;unit++) for (const kind of ['stories','senten
   const unlocked=t=>levels.findIndex((_,u)=>[...t.lines,...t.options].every(s=>fitsTopic(s,u)));
   const latest=Math.max(0,...eligible.map(unlocked));
   const expected=eligible.filter(t=>unlocked(t)>=Math.max(0,latest-2)).map(t=>t.id);
-  assert.deepEqual(textsForTopic(kind,unit).filter(t=>!t.keepForReview).map(t=>t.id),expected,'old selection '+kind+' '+unit);
+  const all=textsForTopic(kind,unit);
+  assert.deepEqual(all.filter(t=>!t.keepForReview && !t.id.startsWith('practice-')).map(t=>t.id),expected,'old selection '+kind+' '+unit);
+  assert.equal(new Set(all.map(t=>t.id)).size,all.length);
+  for(const t of all) {
+    assert([t.title,...t.lines,...t.options].every(s=>fitsTopic(s,unit)),t.id);
+    assert(t.options.includes(t.answer) && new Set(t.options).size===t.options.length);
+    assert(t.hint && t.question);
+  }
 }
-console.log('PASS 3 exact pilot texts; alphabet/preparation/answers; 39 topic-kind selections; repeat through unit 12; old IDs/selections preserved');
+console.log('PASS 3 exact pilot texts; alphabet/preparation/answers; all topic selections; old IDs and selections preserved');
 
 // Reuse the existing component-flow harness, not its scenarios. Speech and layout
 // are simulated here; the root's browser acceptance remains a separate check.
@@ -115,7 +122,8 @@ for(const item of __pilotTexts) {
   click('Следующая строка →'); uiMic[4](); flush(); click('Завершить →');
   assert.equal(awards.at(-1)[0],item.id+':read');
   click('Отвечаю');
-  assert(text(result).includes('Взрослый/диктор: '+item.question));
+  assert(text(result).includes(item.question));
+  assert(!text(result).includes('Взрослый/диктор:'));
   click(item.options.find(x=>x!==item.answer)); assert.equal(awards.length,1);
   click(item.answer); assert.equal(awards.at(-1)[0],item.id+':questions');
   click('Пишу');

@@ -72,7 +72,7 @@ try {
         assert.equal(await p.getByRole('button',{name:'Выключить микрофон',exact:true}).count(),0);
         assert.equal(await p.evaluate(()=>window.qaPilot.model.settings.unit),0);
         await p.getByRole('button',{name:'Выбрать другую тему',exact:true}).click();
-        await p.locator('.topic-options').getByRole('button',{name:/13\. Весь алфавит/}).click();await ready(p);
+        await p.locator('.topic-options').getByRole('button',{name:/Весь алфавит/}).click();await ready(p);
         report.cases.push({id,width,height,layout,status:'PASS',panel,cardStable:true,publicTopicSwitchStoppedMic:true});
       }
     }catch(e){await p.screenshot({path:path.join(output,'failure-'+width+'-'+layout+'.png')});throw e;}

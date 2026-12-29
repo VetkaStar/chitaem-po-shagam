@@ -6,7 +6,9 @@ export default function ReadingApp() {
   const model = useLesson();
   return (
     <AppPortal model={model}>
-      {(onAnswer) => <LessonWorkspace model={model} onAnswer={onAnswer} />}
+      {(onAnswer, onSentences) => (
+        <LessonWorkspace model={model} onAnswer={onAnswer} onSentences={onSentences} />
+      )}
     </AppPortal>
   );
 }

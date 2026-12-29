@@ -253,6 +253,8 @@ assert.equal(guideSaved.textFontSize, 32);
 assert.equal(guideSaved.textPresentation, 'pages');
 assert.equal(guideSaved.interfaceScale, textSettingsScale);
 console.log('PASS text settings: defaults, real update persistence, validation and independent UI scale');
+// Start with a known set where every illustration has a valid alternative.
+act((m) => m.update('unit', 1));
 act((m) => {
   m.setLessonActive(true);
   m.navigate('pictures', 'type');
@@ -426,6 +428,24 @@ assert.equal(model.stars, soundStars);
 assert.match(model.feedback.text, /назвал букву/);
 act(() => speechOptions.onResult({ text: 'м', result: [{ conf: 1 }] }));
 assert.equal(model.stars, soundStars + 1);
+for (const [sign, name] of [['Ь', 'мягкий знак'], ['Ъ', 'твёрдый знак']]) {
+  act((m) => {
+    m.update('unit', 20);
+    m.navigate('letters', 'read', [sign]);
+    m.setLessonMic(true);
+  });
+  assert.equal(model.task, 'Назови знак');
+  act(() => speechOptions.onReady());
+  const before = model.stars;
+  assert(speechOptions.vocabulary.includes(name.toUpperCase()));
+  act(() => speechOptions.onPartial(name));
+  act(() => speechOptions.onResult({ text: 'знак', result: [{ conf: 1 }] }));
+  assert.equal(model.stars, before);
+  act(() => speechOptions.onResult({ text: name, result: [{ conf: 1 }, { conf: 1 }] }));
+  assert.equal(model.stars, before + 1);
+  act((m) => m.setLessonMic(false));
+}
+console.log('PASS signs require the complete name in sound mode');
 const visionStars = model.stars;
 for (const mode of ['protan', 'deutan', 'tritan', 'mono', 'off']) {
   act((m) => m.update('colorVision', mode));

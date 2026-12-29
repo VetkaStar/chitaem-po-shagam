@@ -1,9 +1,11 @@
 import FeedbackMessage from '../../components/feedback-message';
 import type { ExerciseModel } from './exercise-types';
+import type { letterCue } from './letter-practice';
 
 import { Volume2, ArrowRight, Leaf } from 'lucide-react';
 
 export default function ExerciseFeedback({
+  letter,
   feedback,
   mode,
   flyInputStatus,
@@ -21,6 +23,7 @@ export default function ExerciseFeedback({
   stop,
   setRest,
 }: {
+  letter: ReturnType<typeof letterCue> | null;
   feedback: ExerciseModel['feedback'];
   mode: ExerciseModel['mode'];
   flyInputStatus: ExerciseModel['flyInputStatus'];
@@ -38,6 +41,10 @@ export default function ExerciseFeedback({
   stop: ExerciseModel['stop'];
   setRest: ExerciseModel['setRest'];
 }) {
+  const letterHint = mode === 'read' && letter ? letter.hint :
+    target === 'Ё' ? 'У буквы Ё две точки сверху.' :
+    target === 'Е' ? 'У буквы Е нет точек сверху.' :
+    'Найди эту букву на клавиатуре и напечатай её.';
   // A hint line keeps its own speaker, like every other line of the task.
   const said = (text: string) => (
     <div className="said">
@@ -46,7 +53,7 @@ export default function ExerciseFeedback({
           className="speak-button"
           aria-label="Послушать подсказку"
           disabled={speaking}
-          onClick={() => speak(text)}
+          onClick={() => speak(text, letter ? target : undefined)}
         >
           <Volume2 size={18} />
         </button>
@@ -132,7 +139,7 @@ export default function ExerciseFeedback({
             ) : (
               <>
                 {said(
-                  mistakes >= 3
+                  letter ? letterHint : mistakes >= 3
                     ? 'Найди такой же. Потом прочитай.'
                     : target.length > 1
                       ? 'Начни с первой буквы и соедини звуки.'
@@ -146,7 +153,7 @@ export default function ExerciseFeedback({
                     </span>
                   ))}
                 </div>
-                {mistakes >= 2 && (
+                {mistakes >= 2 && !letter && (
                   <button
                     className="pill-button sample"
                     onClick={() => speak(target.toLowerCase())}

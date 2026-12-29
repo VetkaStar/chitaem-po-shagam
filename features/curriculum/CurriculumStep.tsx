@@ -3,6 +3,7 @@ import type { Presentation } from './presentation.js';
 import type { Outcome } from '../../lib/curriculum/contracts.js';
 import { TaskRenderer } from './TaskRenderer.js';
 import { CurriculumIllustration } from './CurriculumIllustration.js';
+import { WordArt } from '../entry08/WordArt';
 import { Volume2 } from 'lucide-react';
 interface Props {
   view: Presentation;
@@ -13,6 +14,7 @@ interface Props {
   speak: (text: string) => void;
   run: (action: () => Promise<unknown>) => Promise<void>;
   onResult: (outcome: Outcome) => void;
+  onPersonal?: () => void;
   onContinue?: (planId: string) => Promise<void>;
 }
 export function CurriculumStep({
@@ -24,10 +26,23 @@ export function CurriculumStep({
   speak,
   run,
   onResult,
+  onPersonal,
   onContinue,
 }: Props) {
   const act = (fn: () => Promise<unknown>) => {
     void run(fn).catch(() => undefined);
+  };
+  const listening = view.kind === 'task' && view.mode === 'listen' &&
+    view.taskKind === 'passage' && !view.optionsRevealed;
+  const playMaterial = () => {
+    if (view.kind !== 'task') return;
+    act(async () => {
+      const current = await controller.help({
+        level: view.mode === 'listen' ? 0 : 1,
+        targetAudio: true,
+      });
+      if (current?.kind === 'task') speak(current.text);
+    });
   };
   const instruction = (
     <div className="curriculum-instruction">
@@ -52,10 +67,11 @@ export function CurriculumStep({
     return (
       <article className="curriculum-step curriculum-example">
         {instruction}
-        <div className="curriculum-material">
+        <div className="curriculum-material" data-model={!!view.modelWord} data-passage={whole?.length > 32}>
           {(repeated ? [whole] : view.texts).map((text, i) => (
             <p key={i}>{text}</p>
           ))}
+          {view.modelWord && <WordArt word={view.modelWord}/>}
         </div>
         <div className="curriculum-actions">
         {sound && (
@@ -80,6 +96,7 @@ export function CurriculumStep({
         >
           Продолжить
         </button>
+        {onPersonal && <button type="button" disabled={busy} onClick={onPersonal}>Моя дорожка</button>}
         </div>
       </article>
     );
@@ -115,16 +132,30 @@ export function CurriculumStep({
       if (receipt) onResult(receipt.outcome);
     });
   return (
-    <article className="curriculum-step" key={view.instanceId}>
+    <article className="curriculum-step" key={view.instanceId} data-kind={view.taskKind}>
       {instruction}
       {view.taskInstruction !== view.instruction && (
         <p className="curriculum-task-instruction">{view.taskInstruction}</p>
       )}
-      <div className="curriculum-material">
-        <p>{view.text}</p>
+      <div className="curriculum-material" data-passage={view.text.length>32}>
+        <p>{view.text.replace(/([.!?]) (?=[А-ЯЁ])/g,'$1\n')}</p>
       </div>
-      <TaskRenderer
+      {listening ? (
+        <div className="curriculum-actions listening-actions">
+          {sound && <button type="button" disabled={busy} onClick={playMaterial}>
+            <Volume2 size={18} /> Послушать материал
+          </button>}
+          <button type="button" className="primary" disabled={busy} onClick={() => act(async () => {
+            // Listening can establish comprehension only. Never record a
+            // companion's reading proof for the child in this mode.
+            if (!view.readingStageFinished) await controller.recordReading(view.instanceId);
+            await controller.revealOptions();
+          })}>Перейти к вопросам</button>
+        </div>
+      ) : <TaskRenderer
         task={view}
+        compactControls={view.taskKind === 'compose'}
+        compositionPlaceholder={view.text.length===2 ? 'Собери слог' : 'Собери слово'}
         busy={busy}
         onSubmit={submit}
         onReading={(reading) =>
@@ -144,7 +175,7 @@ export function CurriculumStep({
                 })
             : undefined
         }
-      />
+      />}
       <div className="curriculum-help">
         {view.canShowIllustration && !view.illustration && (
           <button
@@ -163,19 +194,8 @@ export function CurriculumStep({
             }
           />
         )}
-        {sound && (
-          <button
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                const current = await controller.help({
-                  level: view.mode === 'listen' ? 0 : 1,
-                  targetAudio: true,
-                });
-                if (current?.kind === 'task') speak(current.text);
-              })
-            }
-          >
+        {sound && !listening && (
+          <button disabled={busy} onClick={playMaterial}>
             Послушать материал
           </button>
         )}
@@ -205,7 +225,7 @@ export function CurriculumStep({
                 })
               }
             >
-              {['Не удалось оценить', 'Пропустить', 'Ошибка управления'][i]}
+              {['Не удалось оценить', 'Пропустить', 'Нажал случайно'][i]}
             </button>
           ),
         )}

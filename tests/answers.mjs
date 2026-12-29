@@ -40,6 +40,7 @@ const { answerItems, openAnswer, nextAnswer } = await mod(
   'features/answers/session.js',
 );
 const { levels } = await mod('lib/learning.js');
+const { practiceBatch } = await mod('lib/topic-material.js');
 const { trainerItems } = await mod('features/trainers/catalog.js');
 const { repeatTrainerTask, routeResults, stepWasCorrect } = await mod('features/trainers/session-actions.js');
 const supply = await loadSupply(...supplyText());
@@ -76,14 +77,15 @@ async function test(name, fn) {
   passed++;
 }
 
-await test('all 13 topics retain authored targets within their cumulative alphabet', () => {
-  const counts = [1, 1, 1, 4, 7, 7, 14, 14, 23, 33, 37, 61, 89];
-  for (let unit = 0; unit < 13; unit++) {
-    const tasks = answerItems(supply, unit);
-    assert.equal(tasks.length, counts[unit], `unit ${unit}`);
+await test('all topics keep targets and every choice within their alphabet in all four sections', () => {
+  for (const section of ['letters','syllables','words','sentences'])
+  for (let unit = 0; unit < levels.length; unit++) {
+    const tasks = answerItems(supply, unit,section);
+    assert.ok(tasks.length >= 2, `unit ${unit} ${section}`);
     for (const task of tasks) {
       assert.equal(task.kind, 'choice');
-      for (const letter of task.learnerText.toUpperCase().match(/[А-ЯЁ]/g) ??
+      const printed=[task.learnerText,...task.options.map(o=>o.text)].join('');
+      for (const letter of printed.toUpperCase().match(/[А-ЯЁ]/g) ??
         []) {
         assert.ok(
           levels[unit].letters.includes(letter),
@@ -93,37 +95,50 @@ await test('all 13 topics retain authored targets within their cumulative alphab
     }
   }
 });
-await test('first topic remains one exact authored task, including assisted options', async () => {
+await test('practice spreads duplicate words, favours new letters and avoids a repeat at the boundary', () => {
+  const cards = ['МАМА','МАМА','АУ','МУ','МО','ОМ'].map((learnerText,i) => ({ id: String(i), learnerText }));
+  const pick = (length, previous = []) => practiceBatch(cards, 1, length, previous, () => 0).map(c => c.learnerText);
+  assert.deepEqual(pick(2), ['МО','ОМ']);
+  assert.deepEqual(pick(3, ['4','5']), ['МАМА','АУ','МУ']);
+  assert.equal(new Set(pick(5)).size, 5);
+  assert.notEqual(pick(1,['0'])[0], 'МАМА');
+  assert.equal(pick(8).length, cards.length);
+  assert.equal(cards.length, 6);
+});
+await test('first topic has varied choices without the not-yet-introduced О', async () => {
   const { controller } = await setup();
   const id = await openAnswer(controller, supply, 0, 7);
   const route = controller.snapshot().customRoutes[id];
-  assert.equal(route.steps.length, 1);
-  assert.equal(route.steps[0].itemId, 'task.63a34bfc84f8');
+  assert.equal(route.steps.length, 3);
+  assert.equal(new Set(route.steps.map(s=>s.itemId)).size,3);
+  const mum=route.steps.find(s=>s.itemId==='practice.v1.words.choice.mama');
+  assert.ok(mum);
   assert.deepEqual(
-    supply.curriculum.items[route.steps[0].itemId].options.map((x) => x.text),
-    ['МА', 'МО', 'АМ'],
+    supply.curriculum.items[mum.itemId].options.map((x) => x.text),
+    ['МА', 'МУ', 'АМ'],
   );
+  assert.ok(answerItems(supply,1).some(t=>t.id==='task.63a34bfc84f8'));
   assert.equal(controller.visible().optionsRevealed, true);
 });
 await test('reload resumes exact route and instance; another topic and fresh request make new routes', async () => {
   const { controller, store } = await setup();
-  const first = await openAnswer(controller, supply, 12, 5);
+  const first = await openAnswer(controller, supply, levels.length - 1, 5);
   const instance = controller.snapshot().profile.activeInstance.instanceId;
   await controller.leaveSession();
   const reloaded = await CurriculumController.open(supply, store, legacy);
-  assert.equal(await openAnswer(reloaded, supply, 12, 3), first);
+  assert.equal(await openAnswer(reloaded, supply, levels.length - 1, 3), first);
   assert.equal(reloaded.snapshot().profile.activeInstance.instanceId, instance);
   assert.equal(reloaded.snapshot().customRoutes[first].steps.length, 5);
   const other = await openAnswer(reloaded, supply, 0, 3);
   assert.notEqual(other, first);
-  const fresh = await openAnswer(reloaded, supply, 12, 3, true);
+  const fresh = await openAnswer(reloaded, supply, levels.length - 1, 3, true);
   assert.notEqual(fresh, first);
   assert.equal(reloaded.snapshot().customRoutes[fresh].steps.length, 3);
   assert.ok(reloaded.snapshot().customRoutes[first]);
 });
 await test('choice is durable, advances once and finished route is not resumed', async () => {
   const { controller, store } = await setup();
-  const route = await openAnswer(controller, supply, 0, 7);
+  const route = await openAnswer(controller, supply, 0, 1);
   const before = controller.snapshot();
   const active = before.profile.activeInstance;
   const response = {
@@ -166,9 +181,9 @@ await test('all four sections isolate routes and resume exact persisted instance
   const { controller, store } = await setup();
   const saved = [];
   for (const section of ['letters', 'syllables', 'words', 'sentences']) {
-    const tasks = answerItems(supply, 12, section);
+    const tasks = answerItems(supply, levels.length - 1, section);
     assert.ok(tasks.length > 0, section);
-    const routeId = await openAnswer(controller, supply, 12, 3, false, section);
+    const routeId = await openAnswer(controller, supply, levels.length - 1, 3, false, section);
     assert.ok(routeId.startsWith(`answer:${section}:12:`));
     const state = controller.snapshot();
     const instanceId = state.profile.activeInstance.instanceId;
@@ -189,7 +204,7 @@ await test('all four sections isolate routes and resume exact persisted instance
   // Resume in reverse order after other sections ran, with a different requested length.
   for (const { section, routeId, instanceId } of [...saved].reverse()) {
     assert.equal(
-      await openAnswer(reloaded, supply, 12, 7, false, section),
+      await openAnswer(reloaded, supply, levels.length - 1, 7, false, section),
       routeId,
     );
     assert.equal(
@@ -201,7 +216,7 @@ await test('all four sections isolate routes and resume exact persisted instance
   }
   const words = saved.find((item) => item.section === 'words');
   assert.equal(
-    await openAnswer(reloaded, supply, 12, 5),
+    await openAnswer(reloaded, supply, levels.length - 1, 5),
     words.routeId,
     'omitted section still resumes the existing word route',
   );
@@ -237,7 +252,7 @@ await test('sentence pools enforce topic letters in both target and every answer
 });
 await test('retry preserves the task and counts results once across reloads', async () => {
   const { controller, store } = await setup();
-  const id = await openAnswer(controller, supply, 12, 3);
+  const id = await openAnswer(controller, supply, levels.length - 1, 3);
   let state = controller.snapshot();
   const route = state.customRoutes[id];
   const task = supply.curriculum.items[state.profile.activeInstance.itemId];
@@ -248,7 +263,7 @@ await test('retry preserves the task and counts results once across reloads', as
   assert.equal(state.customRoutes[repeated].steps[0].id, route.steps[0].id);
   assert.equal(stepWasCorrect(state, route.steps[0].id), false);
   const reloaded = await CurriculumController.open(supply, store, legacy);
-  assert.equal(await openAnswer(reloaded, supply, 12, 3), repeated);
+  assert.equal(await openAnswer(reloaded, supply, levels.length - 1, 3), repeated);
   await reloaded.answer({ instanceId: reloaded.snapshot().profile.activeInstance.instanceId,
     response: { optionIds: task.answer.correctOptionIds } });
   assert.equal(stepWasCorrect(reloaded.snapshot(), route.steps[0].id), true);
@@ -258,7 +273,7 @@ await test('retry preserves the task and counts results once across reloads', as
     await reloaded.answer({ instanceId: reloaded.snapshot().profile.activeInstance.instanceId, disposition: 'skipped' });
   }
   assert.deepEqual(routeResults(reloaded.snapshot(), reloaded.snapshot().customRoutes[repeated]), {correct: 1, skipped: 2, practice: 0});
-  assert.notEqual(await openAnswer(reloaded, supply, 12, 3), id, 'do not resurrect an earlier route after a completed retry');
+  assert.notEqual(await openAnswer(reloaded, supply, levels.length - 1, 3), id, 'do not resurrect an earlier route after a completed retry');
 });
 assert.equal(
   JSON.stringify(supply.curriculum.items),

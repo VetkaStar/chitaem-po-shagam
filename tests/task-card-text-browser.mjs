@@ -81,14 +81,18 @@ try {
             ),
         };
       });
+    await page.locator('.text-task-controls:not([inert]) .task-card-primary').waitFor();
     const read = await geometry();
     assert(read.visible);
     await page.getByRole('button', { name: 'Пишу', exact: true }).click();
+    await page.locator('.text-task-controls:not([inert]) textarea:not(:disabled)').waitFor();
     const before = await geometry();
     assert(before.visible);
     assert.deepEqual(before.card, read.card);
     await page.getByLabel('Твоя строка', { exact: true }).fill('абвгдежз');
     await page.getByRole('button', { name: /^Проверить/ }).click();
+    await page.locator('.text-exercise .spoken-feedback [role="status"]').waitFor();
+    await page.locator('.text-task-controls:not([inert]) textarea:not(:disabled)').waitFor();
     const error = await geometry();
     assert(error.visible);
     assert.deepEqual(error.card, before.card);

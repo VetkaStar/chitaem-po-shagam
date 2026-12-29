@@ -57,5 +57,8 @@ export interface EntryUi {
   version: '0.8.1';
   answers: Answers;
   page: EntryPage | 'lesson';
+  startLevel?: string;
+  printProbe?: import('./placement').PrintProbe;
+  adjusting?: boolean;
   accessHint?: boolean;
 }

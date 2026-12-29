@@ -22,6 +22,8 @@ Node.js >=22.13.0. В отдельной установке: `pnpm install --fro
 
 ## Документация
 
+- [Путь ученика, игры и проверки выпуска](docs/RELEASE-2026-12-29.md)
+
 - [Общие требования к иллюстрациям](docs/ILLUSTRATION-REQUIREMENTS.md)
 
 - [Модули и связи](docs/ARCHITECTURE.md)

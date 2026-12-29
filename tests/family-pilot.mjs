@@ -19,6 +19,14 @@ const families = [
   ['mama', 0, ['МА', 'МА'], 'МАМА'], ['mukha', 2, ['МУ', 'ХА'], 'МУХА'],
   ['luna', 6, ['ЛУ', 'НА'], 'ЛУНА'], ['sumka', 8, ['СУМ', 'КА'], 'СУМКА'],
   ['lampa', 11, ['ЛАМ', 'ПА'], 'ЛАМПА'], ['krupa', 11, ['КРУ', 'ПА'], 'КРУПА'],
+  ['voda', 12, ['ВО','ДА'], 'ВОДА'],
+  ['ryba', 13, ['РЫ','БА'], 'РЫБА'],
+  ['reka', 14, ['РЕ','КА'], 'РЕКА'],
+  ['kasha', 15, ['КА','ША'], 'КАША'],
+  ['dynya', 16, ['ДЫ','НЯ'], 'ДЫНЯ'],
+  ['chasy', 17, ['ЧА','СЫ'], 'ЧАСЫ'],
+  ['kuritsa', 18, ['КУ','РИ','ЦА'], 'КУРИЦА'],
+  ['ekran', 19, ['ЭК','РАН'], 'ЭКРАН'],
 ];
 let browser;
 try {
@@ -46,10 +54,10 @@ try {
       await page.getByLabel('Проверить вместе со взрослым').click();
       // The existing explicit adult confirmation path, not an ASR simulation.
       await page.getByRole('button',{name:'Получилось',exact:true}).click();
-      if (index===0) {
+      if (index<parts.length-1) {
         assert.equal(await page.locator('.word-bridge').count(),0);
         await page.getByRole('button',{name:/Дальше.*Enter/}).click();
-        await page.waitForFunction(()=>window.bridgeLesson.count===1);
+        await page.waitForFunction(expected=>window.bridgeLesson.count===expected,index+1);
       }
     }
     const bridge=page.getByRole('region',{name:'Из слогов в слово'});
@@ -60,7 +68,7 @@ try {
       const button=buttons.find(b=>!b.disabled); if(!button)throw Error('No available part'); button.click();
     });
     await page.waitForFunction(()=>window.bridgeLesson.familyAssembled);
-    assert.equal((await state()).stars,before+2,'assembly gives no extra reading reward');
+    assert.equal((await state()).stars,before+parts.length,'assembly gives no extra reading reward');
     assert.equal(await bridge.locator('button.primary').count(),0,'no duplicated primary action in material');
     const wholeButton=page.getByRole('button',{name:/Читать слово целиком.*Enter/});
     assert.equal(await wholeButton.evaluate(button=>button.closest('.task-card-actions')!==null),true);
@@ -71,7 +79,7 @@ try {
     assert.equal((await state()).done,false);
     await page.getByLabel('Проверить вместе со взрослым').click();
     await page.getByRole('button',{name:'Получилось',exact:true}).click();
-    assert.equal((await state()).stars,before+3);
+    assert.equal((await state()).stars,before+parts.length+1);
     await page.getByRole('button',{name:/Дальше.*Enter/}).click();
     await page.waitForFunction(()=>window.bridgeLesson.done);
   }
@@ -94,7 +102,7 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no horizontal overflow');
   assert.deepEqual(errors,[]);
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('reading-steps-v3')));
-  assert.equal(saved.settings.curriculumVersion,2);
+  assert.equal(saved.settings.curriculumVersion,3);
   assert.equal('familySelection' in saved,false);
   // Full application chrome and real exposure recorder: the isolated card alone
   // does not reproduce the constrained body height of the actual workspace.
@@ -144,5 +152,5 @@ try {
     await full.close();
   }
   assert.deepEqual(errors,[]);
-  console.log('family pilot: six complete chains, target filtering, rewards, whole reading, topic/section/exit reset and mobile overflow passed');
+  console.log('family pilot: '+families.length+' complete chains, target filtering, rewards, whole reading, topic/section/exit reset and mobile overflow passed');
 } finally { await browser?.close(); await server.close(); }

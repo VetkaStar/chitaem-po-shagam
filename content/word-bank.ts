@@ -507,8 +507,14 @@ export const wordBank = [
 export function wordEntry(word: string) {
   return wordBank.find((e) => e.word === word);
 }
+const topicParts: Record<string, string[]> = {
+  АУ: ['А', 'У'], САМА: ['СА','МА'], ОНА: ['О','НА'], НОСЫ:['НО','СЫ'],
+  СОМЫ:['СО','МЫ'], ОСЫ:['О','СЫ'], МАЛЫ:['МА','ЛЫ'], МАЛА:['МА','ЛА'],
+  МАЛО:['МА','ЛО'], РАНА:['РА','НА'], ЙОГУРТ:['ЙО','ГУРТ'], ЩУКА:['ЩУ','КА'],
+  ЭКРАН:['ЭК','РАН'], ПОДЪЕЗД:['ПОДЪ','ЕЗД'],
+};
 export function wordParts(word: string): readonly string[] {
-  return wordEntry(word)?.parts || [word];
+  return wordEntry(word)?.parts ?? topicParts[word] ?? [word];
 }
 export function freshWordDeck(
   pool: string[],

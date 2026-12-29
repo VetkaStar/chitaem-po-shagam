@@ -6,6 +6,9 @@ import {
 } from '../free-practice/material-ready';
 import type { SpeechController } from './lesson-speech-types';
 import { restoreLessonProgress } from './lesson-storage';
+import { findCards, readCards, rememberCards, withTopicFocus, type SavedCards } from './lesson-checkpoint';
+import { nextTopic } from '../../lib/topics';
+import { expectsName, letterCue } from './letter-practice';
 
 import { createSpeechHandler } from './lesson-speech-actions';
 import { createAnswerHandler } from './lesson-answer-actions';
@@ -21,7 +24,7 @@ import { freshWordDeck, wordParts } from '@/content/word-bank';
 import { availableFamilies, familyForTopic } from '@/content/word-families';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { levels, pictures, breaks, checkTyped } from '@/lib/learning';
-import { wordPool, makeDeck, shuffled } from '@/lib/session';
+import { picturePool, wordPool, makeDeck, shuffled } from '@/lib/session';
 import { SlowReadingAttempt, advanceFinalReading } from '@/lib/slow-reading';
 import { findTypo, type TypoHint } from '@/lib/typo';
 
@@ -51,6 +54,7 @@ export function useLesson() {
     [storageWarning, setStorageWarning] = useState('');
   const trainerRewards = useRef(new Set<string>());
   const canSaveLesson = useRef(false);
+  const savedCards = useRef<SavedCards[]>([]);
   const [familySelection, setFamilySelection] = useState<{
     id: string; unit: number; phase: 'syllables' | 'words';
   } | null>(null);
@@ -145,7 +149,7 @@ export function useLesson() {
     (settings.wordMode === 'parts' || settings.partsThenWhole || partsHelp);
   const pool = useMemo(() =>
     family ? (stage === 'words' ? [family.word] : family.parts) : stage === 'pictures'
-      ? pictures.map((x) => x.word)
+      ? picturePool(settings.unit)
       : stage === 'words'
         ? wordPool(settings.unit)
         : levels[settings.unit][stage], [stage, settings.unit, family]);
@@ -155,22 +159,21 @@ export function useLesson() {
     if (family) return pool;
     if (session.retry.length) return session.retry;
     const size = Math.max(24, settings.length);
-    return stage === 'words'
+    const cards = stage === 'words'
       ? freshWordDeck(pool, size, session.recent)
       : makeDeck(pool, size, [session.previous]);
-  }, [family, pool, session, stage, settings.length]);
+    return withTopicFocus(cards, stage, settings.unit, session.previous);
+  }, [family, pool, session, stage, settings.unit, settings.length]);
   const target = deck[index % deck.length] || pool[0],
     picture =
       stage === 'pictures'
         ? (pictures.find((p) => p.word === target) ?? null)
         : null;
   const lessonLength =
-    family || session.retry.length ? deck.length : stage === 'words' && mode !== 'fly'
-      ? Math.min(settings.length, new Set(pool).size)
-      : settings.length;
+    family || session.retry.length ? deck.length : Math.min(settings.length, new Set(pool).size);
   const showParts = wantsParts && wordParts(target).length > 1;
   function startDeck(retry: string[] = []) {
-    const previous = done ? deck[Math.max(0, index - 1)] : target;
+    const previous = lessonActive ? (done ? deck[Math.max(0, index - 1)] : target) : '';
     setSession((prior) => ({ id: prior.id + 1, recent: recentWords, previous, retry }));
     setSkipped([]);
     setFlyCards([]);
@@ -186,12 +189,10 @@ export function useLesson() {
   }, [ready, lessonActive, done, stage, target, index]);
   const task =
     stage === 'pictures'
-      ? 'Напиши, что на картинке'
+      ? picture?.question ?? 'Напиши, что на картинке'
       : mode === 'read'
         ? stage === 'letters'
-          ? settings.letterMode === 'sounds'
-            ? 'Произнеси звук'
-            : 'Назови букву'
+          ? letterCue(target, settings.letterMode).task
           : stage === 'syllables'
             ? 'Прочитай слог вслух'
             : 'Прочитай слово вслух'
@@ -267,6 +268,30 @@ export function useLesson() {
     setRest(false);
     setPaused(false);
   }
+  function openLesson(s: Stage, m: Mode = 'read', pictureMode = settings.pictureMode) {
+    const nextMode = s === 'pictures' ? 'type' : m;
+    const saved = findCards(savedCards.current, s, nextMode, {...settings,pictureMode});
+    navigate(s, nextMode, saved?.cards);
+    if (!saved) return;
+    setSkipped(saved.skipped);
+    setCount(saved.count);
+    setIndex(nextMode === 'fly' ? 0 : saved.count);
+    setDone(saved.count === saved.cards.length);
+    if(saved.family && (s==='syllables' || s==='words')) {
+      setFamilySelection({id:saved.family,unit:saved.unit,phase:s});
+      setFamilyAssembled(saved.assembled);
+    }
+    if(nextMode!=='fly' && saved.count<saved.cards.length) {
+      setWholeAgain(saved.whole);
+      repeatReward.current=saved.repeated;
+      if(saved.awarded) {
+        awarded.current=true;
+        const word=saved.cards[saved.count];
+        setSpeechProgress(word.length);
+        setFeedback({kind:'success',text:`Верно! ${word}. Получилось!`});
+      }
+    }
+  }
   function selectFamily(id: string) {
     const selected = familyForTopic(id, settings.unit);
     navigate('syllables', 'read');
@@ -304,6 +329,7 @@ export function useLesson() {
       .then((d) => setMicDevices(d.filter((x) => x.kind === 'audioinput')))
       .catch(() => {});
     canSaveLesson.current = restoreLessonProgress({
+      setCards: raw => { savedCards.current=readCards(raw); },
       setTrainerRewards: (ids) => {
         trainerRewards.current = new Set(ids);
       },
@@ -319,10 +345,18 @@ export function useLesson() {
   useEffect(() => {
     if (!ready || !canSaveLesson.current) return;
     try {
+      if (lessonActive) {
+        savedCards.current = rememberCards(savedCards.current, {
+          stage, mode, unit:settings.unit, length:settings.length, pictureMode:settings.pictureMode,
+          cards:deck.slice(0,lessonLength), count, skipped, awarded:awarded.current,
+          repeated: repeatReward.current, whole:wholeAgain, family:family?.id, assembled:familyAssembled,
+        });
+      }
       browserStorage.setItem(
         'reading-steps-v3',
         JSON.stringify({
           settings,
+          cards:savedCards.current,
           stars,
           history,
           recentWords,
@@ -332,7 +366,8 @@ export function useLesson() {
     } catch {
       setStorageWarning('Не удалось сохранить результаты на этом устройстве.');
     }
-  }, [settings, stars, history, recentWords, ready]);
+  }, [settings, stars, history, recentWords, ready, lessonActive, stage, mode, deck, lessonLength,
+    count, skipped, wholeAgain, family, familyAssembled, feedback.kind]);
   const hide = useEffectEvent(() => {
       if (document.hidden) {
         schedule.suspend();
@@ -381,12 +416,12 @@ export function useLesson() {
     setSpeechPreview(0);
     setSpeechProgress(target.length);
     recognition.current?.setEnabled?.(false);
-    setFeedback({ kind: 'success', text: `Верно! ${target}. Получилось!` });
+    setFeedback({ kind: 'success', text: stage === 'letters' ? 'Верно! Получилось!' : `Верно! ${target}. Получилось!` });
     setHeard('');
     if (!repeatReward.current) setStars((n) => n + 1);
     record(repeatReward.current ? 'repeat-success' : 'success', via);
     if (mode === 'read' && settings.sound && settings.autoSpeech)
-      speak(`Верно! ${target.toLowerCase()}.`);
+      speak(stage === 'letters' ? 'Верно!' : `Верно! ${target.toLowerCase()}.`);
   }
   function releaseSoon(delay = 650) {
     if (timer.current) clearTimeout(timer.current);
@@ -429,14 +464,17 @@ export function useLesson() {
     setHeard(value);
     setHint(true);
     record('retry', via);
-    const prompt =
+    const cue = stage === 'letters' ? letterCue(target, settings.letterMode) : null;
+    const prompt = cue ? 'Попробуй ещё раз.' :
       attempt === 1
         ? `Здесь ${target}. Начни с первой буквы.`
         : attempt === 2
           ? `Давай вместе: ${target}. Послушай и повтори.`
           : `Сначала найди ${target}. Потом прочитай.`;
     setFeedback({ kind: 'error', text: prompt });
-    if (settings.sound && settings.autoSpeech && mode === 'read')
+    if (settings.sound && settings.autoSpeech && mode === 'read' && cue)
+      speak(cue.sample, target);
+    else if (settings.sound && settings.autoSpeech && mode === 'read')
       speak(
         attempt === 1
           ? `Здесь ${target.toLowerCase()}. Попробуй ещё раз.`
@@ -514,6 +552,10 @@ export function useLesson() {
       setConsent(true);
       return;
     }
+    if (feedback.kind !== 'neutral') {
+      setFeedback({ kind: 'neutral', text: 'Не спеши. У тебя получится.' });
+      setHeard('');
+    }
     setLessonMic(true);
   }
   useEffect(() => {
@@ -531,6 +573,9 @@ export function useLesson() {
     const token = epoch.current;
     setListening(true);
     setLoadingSpeech(true);
+    // Transport progress is transient. It must not issue a new exposure write
+    // or disable the answer while the same word is still on the screen.
+    setAttemptStatus('Готовлю микрофон…');
     recognition.current = startLocalSpeech({
       deviceId: settings.micDevice,
       speechModel: settings.speechModel,
@@ -541,7 +586,7 @@ export function useLesson() {
         ...levels.flatMap((l) => [
           ...(stage === 'letters'
             ? l.letters.map((x) =>
-                settings.letterMode === 'alphabet' ? names[x] || x : x,
+                expectsName(x, settings.letterMode) ? names[x] || x : x,
               )
             : []),
           ...l.syllables,
@@ -569,16 +614,12 @@ export function useLesson() {
       },
       onStatus: (text) => {
         if (epoch.current === token && !awarded.current)
-          setFeedback({ kind: 'neutral', text });
+          setAttemptStatus(text);
       },
       onReady: () => {
         if (epoch.current !== token) return;
         setLoadingSpeech(false);
-        if (!awarded.current)
-          setFeedback({
-            kind: 'neutral',
-            text: 'Я слушаю. Прочитай и сделай паузу.',
-          });
+        if (!awarded.current) setAttemptStatus('Я слушаю. Прочитай и сделай паузу.');
         void navigator.mediaDevices
           .enumerateDevices()
           .then((d) => setMicDevices(d.filter((x) => x.kind === 'audioinput')))
@@ -734,13 +775,21 @@ export function useLesson() {
     const laneCount = Math.min(3, Math.max(1, flightDeck.length - 1));
     const first = flightDeck.slice(0, laneCount);
     setFlyCards(first.map((text, position) => ({ id: flyNext.current++, position, text, caught: false })));
-    setFlyInputStatus('Напечатай любую карточку, которую видишь.');
+    setFlyInputStatus('Напечатай любую карточку.');
   }, [mode, stage, settings.unit, done, flightDeck]);
   function flyPast(card: FlyCard) {
-    if (mode !== 'fly' || done || card.caught || caughtIds.current.has(card.id)) return;
+    if (mode !== 'fly' || done || card.caught || card.missed || caughtIds.current.has(card.id)) return;
+    // The first word lesson has only МАМА. Once it leaves the lane, a late
+    // answer must not earn a star for an identical, still invisible replacement.
+    if (flightDeck.length === 1) {
+      setAnswer('');
+      setFlyInputStatus('Попробуй ещё раз.');
+      setFlyCards(cards => cards.map(c => c.id === card.id ? { ...c, missed: true } : c));
+      return;
+    }
     if (checkTyped(answer, card.text)) {
       setAnswer('');
-      setFlyInputStatus('Карточка уплыла. Лови следующую!');
+      setFlyInputStatus('Уплыла! Лови следующую.');
     }
     const id = flyNext.current++;
     setFlyCards((cards) => refillLane(cards, card, id, flightDeck));
@@ -782,7 +831,7 @@ export function useLesson() {
     setHistory,
     count,
     setCount,
-    settings,
+    settings:{...settings,length:lessonLength},
     setDone,
     schedule,
     setRestIndex,
@@ -847,7 +896,7 @@ export function useLesson() {
       setFlyCards(flyCards.map(({ text, position }) => ({
         id: flyNext.current++, position, text, caught: false,
       })));
-      setFlyInputStatus('Попробуй эти карточки ещё раз.');
+      setFlyInputStatus(flyCards.length === 1 ? 'Поймай карточку.' : 'Попробуй эти карточки ещё раз.');
     }
   }
   function next(skip = false) {
@@ -981,18 +1030,9 @@ export function useLesson() {
   function continueLesson() {
     if (family) { selectFamily(family.id); return; }
     if (skipped.length) { navigate(stage, mode, skipped); return; }
-    if (
-      stage === 'words' &&
-      pool.length <= settings.length &&
-      settings.unit < levels.length - 1
-    ) {
-      const later = levels.findIndex(
-        (_, unit) =>
-          unit > settings.unit &&
-          wordPool(unit).some((word) => !pool.includes(word)),
-      );
-      changeTopic(stage, later >= 0 ? later : settings.unit + 1);
-    } else navigate(stage, mode);
+    if (stage === 'pictures' && settings.unit === levels.length - 1) { navigate(stage,mode); return; }
+    const next=nextTopic(stage,settings.unit);
+    changeTopic(next.stage as Stage,next.unit);
   }
   function selectReadingPart(start: number, text: string) {
     if (stage !== 'words' || mode !== 'read' || awarded.current) return;
@@ -1008,6 +1048,7 @@ export function useLesson() {
   }
   return {
     family,
+    openLesson,
     familyAssembled,
     availableFamilies: availableFamilies(settings.unit),
     selectFamily,

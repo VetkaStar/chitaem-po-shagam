@@ -2,7 +2,7 @@ import LetterSlots from './LetterSlots';
 
 import { Volume2, Check } from 'lucide-react';
 
-import { names } from './config';
+import { letterCue } from './letter-practice';
 
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import type { Stage, Mode, Settings, Feedback } from './config';
@@ -37,10 +37,7 @@ export default function ExerciseAnswerInput({
   setFeedback: Dispatch<SetStateAction<Feedback>>;
   speak: (text: string, target?: string) => void;
   speaking: boolean;
-  picture:
-    | { word: string; icon: string; hint: string; accept?: undefined }
-    | { word: string; icon: string; hint: string; accept: string[] }
-    | null;
+  picture: import('../../lib/learning').Picture | null;
   index: number;
   answer: string;
   setAnswer: (value: string) => void;
@@ -54,36 +51,19 @@ export default function ExerciseAnswerInput({
   typo: TypoHint | null;
   setTypo: Dispatch<SetStateAction<TypoHint | null>>;
 }) {
+  const cue = stage === 'letters' ? letterCue(target, settings.letterMode) : null;
   return (
     <>
       {mode === 'read' ? (
         <button
           className="pill-button sample"
           aria-label={stage === 'words' ? 'Послушать образец' : undefined}
-          onClick={() =>
-            stage === 'letters' &&
-            settings.letterMode === 'sounds' &&
-            !/[АОУЫИЭ]/.test(target)
-              ? setFeedback({
-                  kind: 'neutral',
-                  text: 'Попроси взрослого показать звук. Образцы согласных ещё готовятся.',
-                })
-              : speak(
-                  stage === 'letters' && settings.letterMode === 'alphabet'
-                    ? names[target] || target
-                    : target,
-                  target,
-                )
-          }
+          onClick={() => speak(cue?.sample ?? target, target)}
           disabled={speaking || feedback.kind === 'success'}
         >
           <Volume2 size={16} />
-          {stage === 'letters'
-            ? settings.letterMode === 'sounds'
-              ? /[АОУЫИЭ]/.test(target)
-                ? 'Послушать звук'
-                : 'Как произнести звук'
-              : 'Послушать название'
+          {cue
+            ? cue.label
             : stage === 'words'
               ? <><span className="label-long">Послушать образец</span><span className="label-short">Послушать</span></>
               : 'Послушать образец'}

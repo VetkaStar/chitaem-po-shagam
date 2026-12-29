@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,12 +7,6 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 const root = path.resolve(import.meta.dirname, '..'),
   require = createRequire(import.meta.url);
-const bank = JSON.parse(
-  fs.readFileSync(
-    path.join(root, 'content/curriculum/curriculum.json'),
-    'utf8',
-  ),
-);
 const { chromium } = process.env.PLAYWRIGHT_PACKAGE
   ? await import(
       pathToFileURL(path.join(process.env.PLAYWRIGHT_PACKAGE, 'index.mjs'))
@@ -29,6 +24,7 @@ const server = await createServer({
   logLevel: 'error',
 });
 await server.listen();
+const bank = await appBank(server);
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 const output = path.join(root, '.local/answers-browser');
 fs.mkdirSync(output, { recursive: true });
@@ -238,20 +234,33 @@ try {
       .getByRole('button', { name: 'Выбрать другую тему', exact: true })
       .click();
     await page.locator('.topic-options').getByRole('button').first().click();
-    await page.waitForFunction(
-      () =>
-        document.querySelector('.answer-material')?.textContent?.trim() ===
-          'МАМА' ||
-        document.body.textContent.includes('В этой теме пока нет вопросов.'),
-    );
+    await page.waitForFunction(() => {
+      const current = document.querySelector('.answer-material')?.textContent?.trim();
+      return current && /^(МАМА|АУ|МУ)$/u.test(current) &&
+        document.querySelector('.answer-exercise')?.getAttribute('aria-busy') === 'false';
+    });
     saved = await state();
     assert.equal(saved.customRoutes[route.routeId].position, 2);
     const topicRoute = Object.values(saved.customRoutes).find((r) =>
       r.routeId.startsWith('answer:words:0:'),
     );
-    if (topicRoute)
-      for (const step of topicRoute.steps)
-        assert.match(bank.items[step.itemId].learnerText, /^[АУМау м]+$/u);
+    assert.ok(topicRoute);
+    for (const step of topicRoute.steps)
+      assert.match(bank.items[step.itemId].learnerText, /^[АУМау м]+$/u);
+    for (const [index, step] of topicRoute.steps.entries()) {
+      const task = bank.items[step.itemId];
+      for (const id of task.answer.correctOptionIds)
+        await page.locator('.answer-exercise .curriculum-options')
+          .getByRole('button', {name:task.options.find(o=>o.id===id).text,exact:true}).click();
+      await page.getByRole('button',{name:'Ответить',exact:true}).click();
+      if (index + 1 < topicRoute.steps.length)
+        await page.locator('.answer-result .primary').click();
+    }
+    await page.getByText('К теме 2 →',{exact:true}).waitFor();
+    await page.screenshot({path:path.join(output,width+'-answer-summary.png')});
+    await page.getByText('К теме 2 →',{exact:true}).click();
+    await page.locator('.answer-exercise[aria-busy="false"]').waitFor();
+    assert.match((await state()).route.routeId,/^answer:words:1:/);
     await page
       .getByRole('button', { name: 'Выбрать другую тему', exact: true })
       .click();

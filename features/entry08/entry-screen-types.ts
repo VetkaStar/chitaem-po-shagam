@@ -33,6 +33,10 @@ export interface EntryLearner {
   speechIssue?: { message: string; retryable?: boolean } | null;
 }
 export interface EntryScreensProps {
+  startLevel?: string;
+  adjusting?: boolean;
+  printProbe?: import('../../lib/entry08/placement').PrintProbe;
+  attemptId?: string;
   page: EntryPage;
   answers: Record<string, unknown>;
   question?: EntryQuestion | null;

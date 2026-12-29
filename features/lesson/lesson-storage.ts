@@ -16,8 +16,10 @@ export function restoreLessonProgress({
   setHistory,
   setStorageWarning,
   setTrainerRewards,
+  setCards,
 }: {
   setTrainerRewards?: (ids: string[]) => void;
+  setCards?: (cards: unknown) => void;
   setSettings: Dispatch<SetStateAction<Settings>>;
   setRecentWords: Dispatch<SetStateAction<string[]>>;
   setStars: Dispatch<SetStateAction<number>>;
@@ -38,6 +40,7 @@ export function restoreLessonProgress({
           : [],
       );
       const s = raw.settings || {};
+      if (s.curriculumVersion === defaults.curriculumVersion) setCards?.(raw.cards);
       setSettings({
         ...defaults,
         ...Object.fromEntries(
@@ -47,8 +50,11 @@ export function restoreLessonProgress({
         ),
         unit:
           Number.isInteger(s.unit) && s.unit >= 0 && s.unit < levels.length
-            ? s.curriculumVersion === 2
+            ? s.curriculumVersion === defaults.curriculumVersion
               ? s.unit
+              : s.unit === 12 ? levels.length - 1
+              : s.curriculumVersion === 2
+                ? s.unit
               : s.unit === 5
                 ? levels.length - 1
                 : s.unit === 4
@@ -98,7 +104,7 @@ export function restoreLessonProgress({
         breakMinutes: [0, 3, 5, 10, 15].includes(s.breakMinutes)
           ? s.breakMinutes
           : 0,
-        curriculumVersion: 2,
+        curriculumVersion: defaults.curriculumVersion,
         length: [3, 5, 8].includes(s.length) ? s.length : 5,
         breakEvery: [0, 3, 5, 8, 10].includes(s.breakEvery)
           ? s.breakEvery

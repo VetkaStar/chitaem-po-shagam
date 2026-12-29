@@ -13,7 +13,7 @@ const {upgradeProgress,validateStoredSnapshot}=await mod('lib/progress/content-m
 const {engine,routeEngine}=await mod('lib/curriculum/core.js');
 const {exposureInput}=await mod('lib/curriculum/free-exposure.js');
 const raw=await mod('lib/curriculum/vendor/source/engine.mjs');
-const supply=await loadSupply(...supplyText()), c=supply.curriculum, c01=supply.previous, base=c01.previous, legacy={getItem:()=>null};
+const supply=(await loadSupply(...supplyText())).previous, c=supply.curriculum, c01=supply.previous, base=c01.previous, legacy={getItem:()=>null};
 class Store {state=null;backups=[];fail=false; async read(){return structuredClone(this.state);} async commit(next,revision,backup=false){validateStoredSnapshot(next,supply);assert.equal(this.state?.storageRevision??null,revision);if(this.fail)throw Error('TEST_STORAGE_FAILURE');if(backup)this.backups.push(structuredClone(this.state));this.state=structuredClone({...next,storageRevision:(revision??-1)+1});return this.read();}}
 const caps=[...new Set(Object.values(c.items).flatMap(t=>t.requiredCapabilities))];
 function stateFor(source=supply){const s=createState(source,legacy);s.profile.knownLetters=Array.from('АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ');s.profile.availableCapabilities=caps;return s;}

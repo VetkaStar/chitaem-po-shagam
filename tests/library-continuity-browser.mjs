@@ -25,10 +25,11 @@ try {
     [390, 844, 'order'], [1280, 720, 'order'], [2555, 1303, 'order'],
     [320, 568, 'order'], [390, 844, 'focus'], [1280, 720, 'focus'],
   ];
+  const { levels } = await server.ssrLoadModule(path.join(root,'lib/learning.ts'));
   const kinds = [
-    ['stories', 'Рассказы', 'story-boat', 12],
-    ['sentences', 'Предложение', 'sentence-ball', 12],
-    ['poems', 'Стихи', 'poem-cat', 12],
+    ['stories', 'Рассказы', 'story-boat', levels.length - 1],
+    ['sentences', 'Предложение', 'sentence-ball', levels.length - 1],
+    ['poems', 'Стихи', 'poem-cat', levels.length - 1],
     ['stories', 'Рассказы', 'topic-story-echo', 0],
   ];
   for (const [width, height, layout] of settings) for (const [kind, label, id, unit] of kinds) {
@@ -44,7 +45,7 @@ try {
     await p.addInitScript(({layout, unit}) => {
       localStorage.setItem('reading-profile-v1', JSON.stringify({name:'Лена',age:'8',start:'syllables'}));
       localStorage.setItem('reading-steps-v3', JSON.stringify({settings:{layout,unit,
-        styleChosen:true,curriculumVersion:2,sound:true,motion:false,textFlow:'manual',
+        styleChosen:true,curriculumVersion:3,sound:true,motion:false,textFlow:'manual',
         autoAdvance:false,autoSpeech:false,breakEvery:0,breakMinutes:0,showFullText:true},
         stars:0,history:[]}));
     },config);

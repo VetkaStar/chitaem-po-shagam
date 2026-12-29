@@ -1,6 +1,7 @@
 import type { ProgressState, Supply } from '../curriculum/types.js';
 import type { QuestionResult, TaskInstance } from '../curriculum/contracts.js';
 import { c01Patch } from '../curriculum/editorial.js';
+import { storyRevision } from '../curriculum/story-supply.js';
 import { object } from '../curriculum/loader.js';
 import { validateState } from './validation.js';
 import { backfillPilotPreparation } from './pilot-exposure-migration.js';
@@ -32,7 +33,17 @@ function upgradeOne(value: unknown, supply: Supply): { state: ProgressState; mig
     // Additive pilot: every existing item, cursor, receipt and parked instance remains byte-for-byte intact.
     state.supply.curriculumSha256 = supply.registry.curriculumSha256;
     state.onboarding.curriculumSha256 = supply.registry.curriculumSha256;
-    backfillPilotPreparation(state, supply);
+    if (supply.curriculum.editorialRevision === storyRevision) {
+      // Preserve the saved prefix, including the step currently being read.
+      // Extend the order only after validating it against the exact old bank.
+      for (const pos of Object.values(state.profile.programs)) {
+        if (!pos.nodeId) continue;
+        const old = legacy.curriculum.nodes[pos.nodeId].episodeIds;
+        const added = supply.curriculum.nodes[pos.nodeId].episodeIds.filter(id=>!old.includes(id));
+        if (!added.length || (!pos.teachingOrder && !pos.stepIndex && !pos.episodeIndex && !pos.activeInfo && !pos.pendingAction)) continue;
+        pos.teachingOrder = [...(pos.teachingOrder ?? old), ...added];
+      }
+    } else backfillPilotPreparation(state, supply);
     state.profile.revision++;
     validateState(state, supply);
     return { state, migrated: true };

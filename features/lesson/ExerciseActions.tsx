@@ -32,6 +32,7 @@ export default function ExerciseActions({
   canSubmit,
   submit,
   listening,
+  meter,
   listen,
   supported,
   speaking,
@@ -42,10 +43,11 @@ export default function ExerciseActions({
   setHint,
   setMistakes,
   record,
-  speak,
-  target,
+  playExample,
   onRepeat,
+  retryFlight,
   onOtherCards,
+  onPracticeMore,
   onRest,
   onContinue,
 }: {
@@ -64,6 +66,7 @@ export default function ExerciseActions({
   canSubmit: boolean;
   submit: ExerciseModel['submit'];
   listening: ExerciseModel['listening'];
+  meter?: ReactNode;
   listen: ExerciseModel['listen'];
   supported: ExerciseModel['supported'];
   speaking: ExerciseModel['speaking'];
@@ -74,10 +77,11 @@ export default function ExerciseActions({
   setHint: ExerciseModel['setHint'];
   setMistakes: ExerciseModel['setMistakes'];
   record: ExerciseModel['record'];
-  speak: ExerciseModel['speak'];
-  target: ExerciseModel['target'];
+  playExample: () => void;
   onRepeat: () => void;
-  onOtherCards: () => void;
+  retryFlight: boolean;
+  onOtherCards?: () => void;
+  onPracticeMore?: () => void;
   onRest: () => void;
   onContinue: () => void;
 }) {
@@ -137,17 +141,24 @@ export default function ExerciseActions({
         <Leaf /> Отдохнуть
       </button>
     );
-    left = null;
+    left = onPracticeMore ? side('left', <RotateCcw />, 'Ещё по этой теме', 'Ещё', onPracticeMore) : null;
     right = side(
       'right',
       <ArrowRight />,
       continueLabel ?? 'Следующее занятие',
-      continueLabel ? 'Повторить' : 'Дальше',
+      continueLabel?.startsWith('Повторить') ? 'Повторить' : 'Дальше',
       onContinue,
       {
         after: true,
         extra: continueCountdown,
       },
+    );
+  } else if (retryFlight) {
+    left = null;
+    primary = (
+      <button ref={nextButton} type="button" className="primary" onClick={onRepeat}>
+        <RotateCcw /> Повторить задание
+      </button>
     );
   } else if (feedback.kind === 'success') {
     primary = (
@@ -159,6 +170,15 @@ export default function ExerciseActions({
         countdown={countdown}
       />
     );
+  } else if (mode === 'type' && hint) {
+    // The hint temporarily replaces the input. Never resubmit the hidden
+    // answer or leave the learner with a disabled main action.
+    primary = (
+      <button ref={nextButton} type="button" className="primary" onClick={() => setHint(false)}>
+        Скрыть подсказку
+      </button>
+    );
+    right = skip;
   } else if (mode === 'read') {
     primary = (
       <button
@@ -166,7 +186,7 @@ export default function ExerciseActions({
         onClick={listen}
         disabled={!supported || speaking}
       >
-        {listening ? <MicOff /> : <Mic />}
+        {meter ?? (listening ? <MicOff /> : <Mic />)}
         {lessonMic
           ? loadingSpeech
             ? 'Отменить подготовку'
@@ -206,7 +226,7 @@ export default function ExerciseActions({
                   setHint(true);
                   setMistakes((n) => Math.max(2, n));
                   record('help', 'adult');
-                  speak(target.toLowerCase());
+                  playExample();
                 }}
               >
                 Нужна помощь
@@ -225,7 +245,7 @@ export default function ExerciseActions({
     );
     right =
       mode === 'fly'
-        ? side(
+        ? onOtherCards && side(
             'right',
             <RefreshCw />,
             'Другие карточки',

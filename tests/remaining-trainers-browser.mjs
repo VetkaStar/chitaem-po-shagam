@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 /** Remaining standalone trainers use the common lesson flow and real controller. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,12 +8,6 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-const bank = JSON.parse(
-  fs.readFileSync(
-    path.join(root, 'content/curriculum/curriculum.json'),
-    'utf8',
-  ),
-);
 const { chromium } = process.env.PLAYWRIGHT_PACKAGE
   ? await import(
       pathToFileURL(path.join(process.env.PLAYWRIGHT_PACKAGE, 'index.mjs'))
@@ -30,6 +25,7 @@ const server = await createServer({
   logLevel: 'error',
 });
 await server.listen();
+const bank = await appBank(server);
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 const output = path.join(root, '.local/remaining-trainers-browser');
 fs.mkdirSync(output, { recursive: true });
@@ -438,6 +434,27 @@ try {
       path: path.join(output, width + '-words-auto-next.png'),
       fullPage: true,
     });
+    await page.locator('.practice-menu > summary').click();
+    await page.getByLabel('Автоматически переходить дальше', {exact:true}).uncheck();
+    await page.locator('.practice-menu > summary').click();
+    await page.getByRole('button',{name:'Выбрать другую тему', exact:true}).click();
+    await page.locator('.topic-options button').first().click();
+    await ready();
+    const early = await state();
+    const earlyRoute = early.customRoutes[early.route.routeId];
+    for (let i=earlyRoute.position;i<earlyRoute.steps.length;i++) {
+      await ready();
+      await solve('compose');
+      await card.getByRole('button',{ name:/Дальше/ }).click();
+      await card.locator('.feedback.success').waitFor({state:'detached'});
+    }
+    const newTopic = page.getByText('К теме 2 →',{exact:true});
+    await newTopic.waitFor();
+    await page.screenshot({path:path.join(output,width+'-compose-summary.png')});
+    await newTopic.click();
+    await ready();
+    assert.notEqual((await state()).route.routeId,early.route.routeId);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('reading-steps-v3')).settings.unit),1);
     assert.deepEqual(errors, [], 'no browser errors');
     completed.push(
       width +

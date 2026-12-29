@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 /** Real section → core trainer → answer mode, with isolated persisted sessions. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,12 +9,6 @@ import ts from 'typescript';
 import { createServer } from 'vite';
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-const bank = JSON.parse(
-  fs.readFileSync(
-    path.join(root, 'content/curriculum/curriculum.json'),
-    'utf8',
-  ),
-);
 const sectionCode = ts.transpileModule(
   fs.readFileSync(path.join(root, 'features/trainers/task-section.ts'), 'utf8'),
   {
@@ -43,6 +38,7 @@ const server = await createServer({
   logLevel: 'error',
 });
 await server.listen();
+const bank = await appBank(server);
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 const output = path.join(root, '.local/section-answers-browser');
 fs.mkdirSync(output, { recursive: true });

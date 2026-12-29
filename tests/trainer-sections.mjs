@@ -46,15 +46,13 @@ for (const [kind, counts] of Object.entries(expected)) {
 }
 
 // Every explicit exception must continue to exist in the authoritative bank.
-for (const id of new Set(source.match(/task\.[a-z0-9.]+/g))) {
-  if (
-    id === 'task.id' ||
-    id.startsWith('task.kind') ||
-    id.startsWith('task.evidence') ||
-    id.startsWith('task.skill')
-  )
-    continue;
+const explicitIds = [...source.matchAll(/['"](task\.[a-z0-9.]+)['"]/g)].map(match=>match[1]);
+assert.ok(explicitIds.length >= 44, 'Missing explicit trainer partition IDs');
+for (const id of new Set(explicitIds)) {
   assert.ok(bank.items[id], `Unknown section exception ${id}`);
+}
+for (const section of ['letters','syllables','words','sentences','stories']) {
+  assert.equal(taskSection({id:'practice.v1.'+section+'.sample'}),section);
 }
 for (const task of items.filter(
   (item) =>

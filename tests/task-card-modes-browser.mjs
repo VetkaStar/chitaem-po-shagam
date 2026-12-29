@@ -75,7 +75,9 @@ async function inspect(page, item, state) {
       .map(e=>({text:e.textContent.trim(),rect:rect(e),fullyVisible:visibleInBody(e)}));
     const images=[...document.querySelectorAll('.task-card .reviewed-illustration')].filter(e=>e.checkVisibility())
       .map(e=>({rect:rect(e),fullyVisible:visibleInBody(e)}));
+    const reading = card.querySelector('.reading');
     return { card:card&&rect(card), body:body&&{...rect(body),scroll:body.scrollHeight-body.clientHeight,scrollTop:body.scrollTop},
+      reading:reading && rect(reading),
       buttons, inputs, choices, images, scrollY, viewport:{width:innerWidth,height:innerHeight}, documentWidth:document.documentElement.scrollWidth,
       material:document.querySelector('.reading')?.getAttribute('aria-label'),
       catches:[...document.querySelectorAll('.catch-token')].map(e=>({text:e.getAttribute('data-token'),rect:rect(e),fullyVisible:visibleInBody(e)})) };
@@ -93,11 +95,22 @@ async function inspect(page, item, state) {
   if(state==='initial' && data.choices.some(choice=>!choice.fullyVisible)) item.failures.push(state+': answer options clipped');
   if(state==='initial' && data.images.some(image=>!image.fullyVisible)) item.failures.push(state+': task illustration clipped');
   if(state==='initial' && data.catches.some(token=>!token.fullyVisible)) item.failures.push(state+': catching token clipped');
+  if(state==='adult-success' && item.stage==='words'){
+    const initial=item.states[0];
+    if(data.body.scroll>2 || initial.body.scroll>2)item.failures.push('short word task needs scrolling');
+    const reward=page.locator('.task-line .success-badge');
+    if(!await reward.isVisible())item.failures.push('missing star in the prompt line');
+    for (const axis of ['x','y']) {
+      if(!data.reading || !initial.reading || Math.abs(data.reading[axis]-initial.reading[axis])>1)
+        item.failures.push('reward moved the word on '+axis);
+    }
+  }
   await page.screenshot({path:path.join(output,item.name+'-'+state+'.png')});
 }
 try {
   browser = await chromium.launch({ headless:true, channel:process.env.BROWSER_CHANNEL || 'msedge' });
-  for (const layout of ['order','focus']) for (const [width,height] of [[1280,720],[390,844]]) for (const [stage,mode] of scenarios) {
+  for (const layout of ['order','focus']) for (const [width,height] of [[1280,720],[390,844],[320,568]]) for (const [stage,mode] of scenarios) {
+    if(width===320 && mode!=='read')continue;
     const name = `${layout}-${width}-${stage}-${mode}`;
     if (process.env.QA_CASE && !name.includes(process.env.QA_CASE)) continue;
     if (process.env.QA_SKIP_FLY && mode==='fly') continue;
@@ -105,17 +118,19 @@ try {
     report.cases.push(item);
     const context = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
     const page = await context.newPage(); page.setDefaultTimeout(7000);
+    page.setDefaultNavigationTimeout(45000);
     page.on('pageerror',error=>item.pageErrors.push(error.message));
     try {
-      await page.addInitScript(({stage,layout})=>{
+      await page.addInitScript(({stage,layout,width})=>{
         let seed=81; Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
         localStorage.setItem('reading-profile-v1',JSON.stringify({name:'Режимы',age:'8',start:stage}));
         localStorage.setItem('reading-steps-v3',JSON.stringify({settings:{styleChosen:true,layout,look:'plain',
-          interfaceScale:100,sound:false,motion:false,autoSpeech:false,autoAdvance:false,unit:12,curriculumVersion:2,
+          interfaceScale:100,sound:width===320,motion:false,autoSpeech:false,autoAdvance:false,unit:12,curriculumVersion:2,
           length:3,breakEvery:0,breakMinutes:0,wordMode:'whole',partsThenWhole:false},stars:0,history:[],recentWords:{}}));
-      },{stage,layout});
+      },{stage,layout,width});
       await page.goto('http://127.0.0.1:'+server.httpServer.address().port);
       await page.getByRole('button',{name:'Начать занятие →',exact:true}).click();
+      await waitReady(page);
       if(stage==='pictures') await page.getByRole('button',{name:mode==='free'?'Свободный ответ':'Окошки для букв',exact:true}).click();
       else if(mode!=='read') await page.getByRole('tab',{name:{fly:'Ловлю',type:'Пишу',answer:'Отвечаю'}[mode],exact:true}).click();
       await page.locator(mode==='answer'?'.answer-exercise .task-card-body':`.task-card[data-mode="${stage==='pictures'?'type':mode}"] .task-card-body`).waitFor();

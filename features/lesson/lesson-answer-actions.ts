@@ -24,10 +24,7 @@ export function createAnswerHandler(context: {
     suspend: () => void;
   };
   setFeedback: Dispatch<SetStateAction<Feedback>>;
-  picture:
-    | { word: string; icon: string; hint: string; accept?: undefined }
-    | { word: string; icon: string; hint: string; accept: string[] }
-    | null;
+  picture: import('../../lib/learning').Picture | null;
   target: string;
   settings: Settings;
   showTypo: () => boolean;
@@ -108,7 +105,9 @@ export function createAnswerHandler(context: {
           kind: 'success',
           text:
             verdict.message ||
-            `Верно! Можно назвать так: ${variants.join(', ')}.`,
+            (variants.length > 1 && !picture.question
+              ? `Верно! Можно сказать «${variants[0]}» или «${variants[1]}».`
+              : `Верно! ${target}.`),
         });
       } else if (verdict.kind === 'part') {
         setHint(false);

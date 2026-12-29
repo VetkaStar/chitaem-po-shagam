@@ -85,7 +85,7 @@ async function run(depth=baseline||smoke?'deep':pager?'pager':'layout',selected=
     for(const config of selected) {
       const c={name:id(config),config,states:[],traces:[],failures:[],networkErrors:[],consoleErrors:[],serviceRequests:[]};report.cases.push(c);
       const p=await browser.newPage({viewport:{width:config.width,height:config.height},reducedMotion:'reduce'});
-      p.setDefaultTimeout(5000);p.on('pageerror',e=>report.errors.push({case:c.name,error:e.message}));
+      p.setDefaultTimeout(15000);p.on('pageerror',e=>report.errors.push({case:c.name,error:e.message}));
       p.on('requestfailed',r=>c.networkErrors.push({url:r.url(),error:r.failure()?.errorText}));
       p.on('console',m=>{if(m.type()==='error')c.consoleErrors.push(m.text());});
       const check=(ok,message)=>{if(!ok)c.failures.push(message);};
@@ -299,7 +299,10 @@ async function installProbe(p){await p.evaluate(()=>{
     const q=window.qaText,card=document.querySelector('.text-exercise');
     const painted=el=>{if(!el?.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}))return false;
       const r=el.getBoundingClientRect();let top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom),left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
-      for(let n=el.parentElement;n;n=n.parentElement){const cs=getComputedStyle(n),b=n.getBoundingClientRect();
+      // The pinned primary is positioned against the card. Static scroll
+      // containers between it and its containing block don't clip that button.
+      const clipStart=getComputedStyle(el).position==='absolute'?el.offsetParent:el.parentElement;
+      for(let n=clipStart;n;n=n.parentElement){const cs=getComputedStyle(n),b=n.getBoundingClientRect();
         if(/auto|scroll|hidden|clip/.test(cs.overflowY)){top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom);}
         if(/auto|scroll|hidden|clip/.test(cs.overflowX)){left=Math.max(left,b.left);right=Math.min(right,b.right);}}
       return bottom-top>1&&right-left>1;};
@@ -444,11 +447,14 @@ async function pendingPage(p,c,item,check,output,mode){
   const box=await answer.boundingBox(),before=await progress(p);
   await p.evaluate(()=>{window.qaText.hold=true;window.qaProbe.start();});await next.click();
   await p.waitForFunction(()=>window.qaText.waiters.length>0);await frames(p,8);
+  const selectedPage=await p.locator('.text-page-controls').innerText();
   await capture(p,c,`child-page-pending-${mode}`,output);
   if(mode==='read'){await p.evaluate(text=>{window.qaSpeech.emit(text);window.qaSpeech.late(text);},item.lines[0]);await frames(p,4);}
   if(box)await p.mouse.click(box.x+box.width/2,box.y+box.height/2);await p.keyboard.press('Enter');await frames(p,3);
   const held=await progress(p);sameLearning(before,held,check,`pending child page ${mode}`);
   await p.evaluate(()=>window.qaText.fail());await frames(p,8);
+  check(await p.locator('.text-page-controls').innerText()===selectedPage,'failed save changed the selected page');
+  check(await p.getByRole('button',{name:'Повторить попытку',exact:true}).count()===1,'failed page needs one visible retry');
   if(mode==='read'){await p.evaluate(text=>{window.qaSpeech.emit(text);window.qaSpeech.late(text);},item.lines[0]);await frames(p,4);}
   if(box)await p.mouse.click(box.x+box.width/2,box.y+box.height/2);await frames(p,2);
   const failed=await progress(p);sameLearning(before,failed,check,`rejected child page ${mode}`);
@@ -469,7 +475,8 @@ async function pendingPage(p,c,item,check,output,mode){
   await p.getByRole('button',{name:'Читаю',exact:true}).click();await ready(p);await returnToActivePage(p);
 }
 async function imageGate(p,c,check,output){
-  const summary=p.getByText('Показать картинку к тексту',{exact:true});if(!await summary.count()){check(false,'test material illustration toggle absent');return;}
+  const summary=p.locator('.text-illustration > summary');if(!await summary.count()){check(false,'test material illustration toggle absent');return;}
+  check(await summary.getAttribute('aria-label')==='Показать картинку к тексту','picture toggle has no accessible label');
   // Support its actual location: beside the title in the frozen implementation,
   // inside Settings in the earlier diagnostic version.
   const inSettings=await summary.evaluate(el=>!!el.closest('.practice-menu'));

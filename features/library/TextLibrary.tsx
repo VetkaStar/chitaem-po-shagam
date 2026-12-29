@@ -1,12 +1,19 @@
 'use client';
 import { useFreeExposure } from '@/features/free-practice/use-free-exposure';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Star, List } from 'lucide-react';
 import TopicBar from '@/components/topic-bar';
 import { textLabels, type TextKind } from '@/content/reading-library';
-import { topicNames } from '@/lib/topics';
+import { textDestination, topicNames } from '@/lib/topics';
 import { textsForTopic } from '@/lib/topic-texts';
-import { shuffled } from '@/lib/session';
+import {
+  loadRound,
+  saveRound,
+  summary,
+  nextText,
+  repeatTexts,
+  wordCount,
+} from './text-progress';
 import type { LessonModel } from '../lesson/use-lesson';
 import TextExercise from './TextExercise';
 import AvailableTopic from '../../components/available-topic';
@@ -14,34 +21,49 @@ import { plural } from '../../lib/plural';
 export default function TextLibrary({
   kind,
   model,
+  onExit,
 }: {
   kind: TextKind;
   model: LessonModel;
+  onExit?: (next?: TextKind) => void;
 }) {
   // Continue between texts of one session, never carry listening into another topic.
   const micSession = useMemo(
     () => ({ current: false, topic: `${kind}:${model.settings.unit}` }),
     [kind, model.settings.unit],
   );
+  const next = topicNames[model.settings.unit + 1];
+  const destination = textDestination(kind);
+  function nextTopic() {
+    model.stop();
+    if (next) model.update('unit', model.settings.unit + 1);
+    else onExit?.(destination.kind);
+  }
   return (
     <section className="lesson library">
       <div className="lesson-top">
         <div>
-          <small>
-            ШАГ 0{kind === 'sentences' ? 5 : 6} ·
-            ЧИТАЕМ И ПОНИМАЕМ
-          </small>
+          <small>ШАГ 0{kind === 'sentences' ? 5 : 6} · ЧИТАЕМ И ПОНИМАЕМ</small>
           <h1>{textLabels[kind]}</h1>
         </div>
         <span className="pill">
           <Star size={17} />
-          {model.stars} <span className="desktop-word">{plural(model.stars, ['звезда', 'звезды', 'звёзд'])}</span>
+          {model.stars}{' '}
+          <span className="desktop-word">
+            {plural(model.stars, ['звезда', 'звезды', 'звёзд'])}
+          </span>
         </span>
       </div>
       <TopicBar
         unit={model.settings.unit}
+        caption={`${textLabels[kind]} · тема ${model.settings.unit + 1}`}
         current={topicNames[model.settings.unit]}
-        nextLabel={topicNames[(model.settings.unit + 1) % topicNames.length]}
+        nextTitle={next ? 'Следующая тема' : 'Перейти'}
+        nextShort={next ? 'Следующая' : 'Дальше'}
+        nextLabel={
+          next ??
+          (destination.kind ? textLabels[destination.kind] : 'Все тренажёры')
+        }
         onPrevious={
           model.settings.unit > 0
             ? () => {
@@ -50,10 +72,7 @@ export default function TextLibrary({
               }
             : undefined
         }
-        onNext={() => {
-          model.stop();
-          model.update('unit', (model.settings.unit + 1) % topicNames.length);
-        }}
+        onNext={nextTopic}
         onSelect={(unit) => {
           model.stop();
           model.update('unit', unit);
@@ -61,11 +80,16 @@ export default function TextLibrary({
         speaking={model.speaking}
         onSpeak={() =>
           model.speak(
-            `Сейчас: ${topicNames[model.settings.unit]}. Следующая тема: ${topicNames[(model.settings.unit + 1) % topicNames.length]}.`,
+            topicNames[model.settings.unit] +
+              '. ' +
+              (next
+                ? 'Следующая тема. ' + next + '.'
+                : 'Дальше. ' + destination.label + '.'),
           )
         }
       />
       <TopicTextSession
+        onNextTopic={nextTopic}
         micSession={micSession}
         key={kind + ':' + model.settings.unit}
         kind={kind}
@@ -78,82 +102,118 @@ function TopicTextSession({
   micSession,
   kind,
   model,
+  onNextTopic,
 }: {
+  onNextTopic: () => void;
   micSession: { current: boolean };
   kind: TextKind;
   model: LessonModel;
 }) {
-  const [round, setRound] = useState({ number: 0, last: '' }),
-    [index, setIndex] = useState(0);
-  const [completed, setCompleted] = useState<string[]>([]);
-  const roundAwards = useRef(new Set<string>());
-  const deck = useMemo(() => {
-    const result = shuffled(textsForTopic(kind, model.settings.unit));
-    if (result.length > 1 && result[0].id === round.last)
-      [result[0], result[1]] = [result[1], result[0]];
-    return result;
-  }, [kind, model.settings.unit, round]);
-  const item = deck[index];
+  const { unit, length } = model.settings;
+  const items = useMemo(() => textsForTopic(kind, unit), [kind, unit]);
+  const [round, setRound] = useState(() => loadRound(kind, unit, items));
+  const [epoch, setEpoch] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const roundAwards = useRef(new Set(round.awards));
+  const deck = useMemo(
+    () => round.order.map((id) => items.find((t) => t.id === id)!),
+    [items, round.order],
+  );
+  const item = items.find((t) => t.id === round.current);
+  const { ids, completed, end, all, total } = summary(round, length);
+  const active = round.current + ':' + round.mode;
+  useEffect(() => {
+    if (items.length) setSaveFailed(!saveRound(kind, unit, round));
+  }, [round, kind, unit, items]);
   function next() {
     model.stop();
-    // A pick from the end of the list must not discard unfinished texts.
-    for (let offset = 1; offset < deck.length; offset++) {
-      const nextIndex = (index + offset) % deck.length;
-      if (!completed.includes(deck[nextIndex].id)) {
-        setIndex(nextIndex);
-        return;
-      }
-    }
-    if (completed.length < deck.length && deck.length > 1) {
-      // The only unfinished text was explicitly skipped. Revisit another
-      // text without losing this round's results or duplicating a star.
-      setIndex((index + 1) % deck.length);
-      return;
-    }
-    roundAwards.current.clear();
-    setCompleted([]);
-    setRound((value) => ({ number: value.number + 1, last: item.id }));
-    setIndex(0);
+    setRound((r) => nextText(r, length));
+  }
+  function again() {
+    model.stop();
+    const restarted = repeatTexts(round, items, unit);
+    roundAwards.current = new Set(restarted.awards);
+    setRound(restarted);
+    setEpoch((n) => n + 1);
   }
   if (!item)
     return (
-      <AvailableTopic available={topicNames.flatMap((_, unit) => textsForTopic(kind, unit).length ? [unit] : [])}
-        onSelect={(unit) => { model.stop(); model.update('unit', unit); }} />
+      <AvailableTopic
+        available={topicNames.flatMap((_, unit) =>
+          textsForTopic(kind, unit).length ? [unit] : [],
+        )}
+        onSelect={(unit) => {
+          model.stop();
+          model.update('unit', unit);
+        }}
+      />
     );
   return (
     <TextExercise
       micSession={micSession}
       roundAwards={roundAwards}
-      key={item.id + ':' + round.number}
+      key={round.current + ':' + epoch}
+      initialMode={round.mode}
+      initialStep={round.steps[active]}
+      onModeChange={(mode) => {
+        setRound((r) => ({ ...r, mode }));
+        return round.steps[round.current + ':' + mode];
+      }}
+      onCheckpoint={(step) =>
+        setRound((r) => ({ ...r, steps: { ...r.steps, [active]: step } }))
+      }
+      seriesEnd={end}
+      allFinished={all}
+      onNextTopic={onNextTopic}
+      onRepeatSeries={again}
       textPicker={
         <>
+          {saveFailed && (
+            <span role="alert">Не удалось сохранить место чтения.</span>
+          )}
           <TextPickerMenu titles={deck.map((text) => text.title)}>
             <div className="portal-grid">
-              {deck.map((t, i) => (
-                <button
-                  key={t.id}
-                  data-text-id={t.id}
-                  onClick={(event) => {
-                    event.currentTarget.closest('details')?.removeAttribute('open');
-                    model.stop();
-                    setIndex(i);
-                  }}
-                >
-                  {t.title}
-                </button>
-              ))}
+              {deck.map((t) => {
+                const count = wordCount(t);
+                const caption =
+                  kind === 'sentences'
+                    ? undefined
+                    : count + ' ' + plural(count, ['слово', 'слова', 'слов']);
+                return (
+                  <button
+                    key={t.id}
+                    data-text-id={t.id}
+                    aria-label={t.title}
+                    data-word-count={caption}
+                    title={caption}
+                    data-finished={ids.has(t.id)}
+                    aria-current={t.id === round.current ? 'step' : undefined}
+                    onClick={(event) => {
+                      event.currentTarget
+                        .closest('details')
+                        ?.removeAttribute('open');
+                      model.stop();
+                      setRound((r) => ({ ...r, current: t.id }));
+                    }}
+                  >
+                    {t.title}
+                  </button>
+                );
+              })}
             </div>
           </TextPickerMenu>
         </>
       }
       item={item}
-      taskNumber={index + 1}
-      taskTotal={deck.length}
-      completedTasks={completed.length}
+      taskNumber={Math.min(total, completed + (ids.has(item.id) ? 0 : 1)) || 1}
+      taskTotal={total}
+      completedTasks={completed}
       model={model}
       onComplete={() =>
-        setCompleted((ids) =>
-          ids.includes(item.id) ? ids : [...ids, item.id],
+        setRound((r) =>
+          r.awards.includes(active)
+            ? r
+            : { ...r, awards: [...r.awards, active] },
         )
       }
       onBack={next}

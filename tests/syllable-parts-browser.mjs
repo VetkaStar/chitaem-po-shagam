@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 /** Syllable composition shares the lesson shell and resumes without a setup screen. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,12 +8,6 @@ import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-const bank = JSON.parse(
-  fs.readFileSync(
-    path.join(root, 'content/curriculum/curriculum.json'),
-    'utf8',
-  ),
-);
 const { chromium } = process.env.PLAYWRIGHT_PACKAGE
   ? await import(
       pathToFileURL(path.join(process.env.PLAYWRIGHT_PACKAGE, 'index.mjs'))
@@ -30,6 +25,7 @@ const server = await createServer({
   logLevel: 'error',
 });
 await server.listen();
+const bank = await appBank(server);
 const base = 'http://127.0.0.1:' + server.httpServer.address().port;
 const output = path.join(root, '.local/syllable-parts-browser');
 fs.mkdirSync(output, { recursive: true });
@@ -361,7 +357,7 @@ try {
     }
     await page.locator('.topic-list').click();
     await page
-      .getByRole('button', { name: '13. Весь алфавит', exact: true })
+      .getByRole('button', { name: /^\d+\. Весь алфавит$/u })
       .click();
     await ready();
     saved = await state();
@@ -402,6 +398,10 @@ try {
       'correct assembly advances once',
     );
     await page.keyboard.press('Enter');
+    // The result deliberately keeps the previous card mounted during the
+    // new IndexedDB transaction. Wait for the next answer controls.
+    await page.locator('.syllable-parts-exercise .feedback.success').waitFor({state:'detached'});
+    await page.locator('.syllable-parts-exercise .curriculum-token-bank button:enabled').first().waitFor();
     await ready();
     saved = await state();
     assert.equal(
@@ -415,6 +415,7 @@ try {
       'next exercise has a new instance',
     );
     const nextInstance = saved.profile.activeInstance;
+    assert.ok(nextInstance?.instanceId, 'The next exercise is live before reloading');
     await page.reload();
     await page
       .getByRole('heading', { name: 'Все тренажёры', exact: true })
@@ -686,7 +687,7 @@ try {
   await solve();
   assert.equal(
     await auto
-      .getByRole('heading', { name: 'Ты позанимался. Здорово!', exact: true })
+      .getByRole('heading', { name: 'Занятие пройдено!', exact: true })
       .count(),
     0,
     'last success is shown before summary',
@@ -718,7 +719,7 @@ try {
   await auto.getByRole('button', { name: /Дальше/ }).focus();
   await auto.keyboard.press('Enter');
   await auto
-    .getByRole('heading', { name: 'Ты позанимался. Здорово!', exact: true })
+    .getByRole('heading', { name: 'Занятие пройдено!', exact: true })
     .waitFor();
   assert.equal(await auto.locator('.syllable-parts-exercise').count(), 0);
   await auto.close();

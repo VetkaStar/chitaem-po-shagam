@@ -1,11 +1,12 @@
 /** Scrub real CSS flights to the exit, then submit before/after replacement. */
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { harness, settle } from './task-card-layout-browser.mjs';
 
 process.env.QA_PHASE ||= 'flight';
 const h = await harness('flight', 'tests/fixtures/task-card-layout.tsx');
 try {
-  for (const [width, height] of [[1366,768],[390,844]]) {
+  for (const [width, height] of [[1366,768],[390,844],[320,568]]) {
     const page = await h.page({ width,height,layout:'order',look:'plain',unit:12,motion:true });
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.getByRole('button',{name:'Начать занятие →'}).click();
@@ -25,6 +26,23 @@ try {
       const words = () => tokens.evaluateAll(els=>els.map(el=>el.dataset.token));
       const first = await words();
       assert.equal(new Set(first).size,3);
+      if(stage==='words') {
+        const clipped=await tokens.first().evaluate(token=>{
+          const sample=token.cloneNode(true);
+          sample.style.visibility='hidden';
+          sample.style.animation='none';
+          token.parentElement.append(sample);
+          const issues=[];
+          for(const word of window.qaLesson.pool) {
+            sample.querySelector('span').textContent=word;
+            sample.dataset.long=String(word.length>7);
+            if(sample.scrollWidth>sample.clientWidth+1)issues.push(word);
+          }
+          sample.remove();
+          return issues;
+        });
+        assert.deepEqual(clipped,[], 'clipped words at '+width+': '+clipped.join(', '));
+      }
       const exits = await tokens.evaluateAll(els=>els.map(el=>{
         const { duration,delay,iterations } = el.getAnimations()[0].effect.getTiming();
         return (duration+delay)*iterations;
@@ -85,6 +103,43 @@ try {
       await page.emulateMedia({reducedMotion:'no-preference'});
       console.log('PASS',stage,width,first,'→',next);
     }
+    // At the first topic, replacing МАМА by another МАМА immediately would
+    // let the pupil submit a missed word after it had already gone off screen.
+    await page.evaluate(()=>window.qaLesson.update('unit',0));
+    const only=page.locator('.catch-token[data-token="МАМА"]');
+    await only.waitFor();
+    await ready();
+    assert.equal(await page.locator('.catch-token').count(),1);
+    const lane=await page.locator('.catch-lane').boundingBox();
+    const track=await page.locator('.catch-game').boundingBox();
+    assert(Math.abs(lane.y+lane.height/2-track.y-track.height/2)<=2,'single lane must be centred');
+    assert(lane.width-(await only.boundingBox()).width>45,'no space for a moving word');
+    assert.equal(await page.getByRole('button',{name:'Другие карточки'}).count(),0);
+    const field=page.getByRole('textbox',{name:'Твой ответ'});
+    const stars=()=>page.evaluate(()=>window.qaLesson.stars);
+    const score=await stars();
+    const before=await page.locator('.task-card-actions .primary').boundingBox();
+    await field.fill('МАМА');
+    await only.evaluate(el=>el.getAnimations()[0].finish());
+    await page.locator('.catch-lane.missed').waitFor();
+    await ready();
+    assert.equal(await only.count(),0);
+    assert.equal(await field.inputValue(),'');
+    assert.equal(await field.isEnabled(),false);
+    assert.equal(await stars(),score);
+    const repeat=page.getByRole('button',{name:'Повторить задание',exact:true});
+    assert(Math.abs((await repeat.boundingBox()).y-before.y)<1);
+    await page.screenshot({path:path.join(h.output,'missed-'+width+'.png')});
+    await repeat.click();
+    await only.waitFor();
+    await ready();
+    assert.equal(await stars(),score);
+    await field.fill('МАМА');
+    await field.press('Enter');
+    await page.locator('.completion').waitFor();
+    assert.equal(await stars(),score+1);
+    h.report.cases.push({name:'one-word-'+width,failures:[]});
+    console.log('PASS missed single word requires a fresh attempt at',width);
     await page.close();
   }
 } finally {

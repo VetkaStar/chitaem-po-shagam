@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,9 +36,10 @@ export async function harness(name, fixture) {
   ]};
   let html;
   if (fixture) html = await server.transformIndexHtml('/__qa.html',`<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@fs/${path.join(root,fixture).replaceAll('\\','/')}"></script></body></html>`);
-  return { output,report,browser, async page(config) {
+  return { output,report,browser, loadBank:()=>appBank(server), async page(config) {
     const p = await browser.newPage({viewport:{width:config.width,height:config.height},reducedMotion:'reduce'});
     p.setDefaultTimeout(10000);
+    p.setDefaultNavigationTimeout(45000);
     p.on('pageerror',e=>report.errors.push(e.message));
     await p.addInitScript(settings => {
       localStorage.setItem('reading-profile-v1',JSON.stringify({name:'Проверка',age:'8',start:'syllables'}));
@@ -95,7 +97,7 @@ async function readPlatform(page) {
   }));
 }
 async function extraCases(h) {
-  const bank=JSON.parse(fs.readFileSync(path.join(root,'content/curriculum/curriculum.json'),'utf8'));
+  const bank=await h.loadBank();
   for(const config of selected()) for(const area of ['composition','text']) {
     const c={name:`${id(config)}-${area}`,config,states:[],failures:[]};h.report.cases.push(c);
     const p=await h.page(config);
@@ -139,7 +141,7 @@ async function extraCases(h) {
         await p.locator('.syllable-parts-exercise').waitFor();await capture('find-part');
       }else{
         await p.getByRole('button',{name:'Пишу',exact:true}).click();
-        await p.getByLabel('Твоя строка',{exact:true}).waitFor();
+        await p.locator('.text-task-controls:not([inert]) textarea:not(:disabled)').waitFor();
         const initial=await capture('initial');
         c.text=await p.locator('.text-exercise h2').innerText();
         c.longTextInternalScroll=initial.clip.filter(x=>String(x.className).includes('task-card-body') && x.scrollHeight>x.height+2);

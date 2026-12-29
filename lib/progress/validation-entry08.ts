@@ -10,6 +10,7 @@ export function validateEntry08(p: Profile, c: Curriculum) {
     demand(
       ui.version === '0.8.1' &&
         object(ui.answers) &&
+        (ui.printProbe === undefined || ['word','phrase','story'].includes(ui.printProbe)) &&
         [
           'role',
           'age',
@@ -154,6 +155,14 @@ export function validateEntry08(p: Profile, c: Curriculum) {
         run.exposedTaskIds.every((id) => Object.hasOwn(c.items, id)),
       'personal history',
     );
+    if (run.practisedEpisodes !== undefined)
+      demand(Array.isArray(run.practisedEpisodes) && run.practisedEpisodes.every(key => Object.hasOwn(c.episodes,key)), 'practice examples');
+    if (run.familiarLetters !== undefined)
+      demand(Array.isArray(run.familiarLetters) && run.familiarLetters.every(l => /^[А-ЯЁ]$/.test(l)), 'practice letters');
+    if (run.interests !== undefined)
+      demand(Array.isArray(run.interests) && run.interests.every(t => typeof t === 'string'), 'practice interests');
+    if (run.active?.retryPhase)
+      demand(['question','read','answer'].includes(run.active.retryPhase), 'practice retry phase');
     if (run.active)
       demand(
         typeof run.active.instanceId === 'string' &&

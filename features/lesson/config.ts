@@ -61,7 +61,7 @@ export type Entry = {
 };
 export const defaults: Settings = {
   unit: 0,
-  curriculumVersion: 2,
+  curriculumVersion: 3,
   length: 5,
   breakEvery: 5,
   breakMinutes: 0,

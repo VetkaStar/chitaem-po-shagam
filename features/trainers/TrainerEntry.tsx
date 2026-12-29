@@ -92,6 +92,7 @@ export default function TrainerEntry(props: TrainerEntryProps) {
         kind={props.trainerId}
         section={props.section}
         mode={props.presentationMode}
+        onExit={props.onExit}
         onBusyChange={props.onBusyChange}
       />
     );

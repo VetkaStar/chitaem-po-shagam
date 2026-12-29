@@ -1,7 +1,7 @@
 import type { Supply } from '../../lib/curriculum/types';
 import type { CurriculumController } from '../curriculum/controller';
 import { trainerItems } from './catalog';
-import { fitsTopic } from '../../lib/topic-material';
+import { fitsTopic, practiceBatch, topicRouteKey } from '../../lib/topic-material';
 import { nextTrainerTask } from './session-actions';
 import type { Mode } from '../../lib/curriculum/contracts';
 import type { TrainerId } from './catalog';
@@ -13,8 +13,8 @@ export function trainerRoutePrefix(
   mode: Mode,
 ) {
   return section === 'syllables' && mode === 'read'
-    ? `syllable-parts:${kind}:${unit}:`
-    : `lesson-trainer:${section}:${kind}:${unit}:${mode}:`;
+    ? `syllable-parts:${kind}:${topicRouteKey(unit)}:`
+    : `lesson-trainer:${section}:${kind}:${topicRouteKey(unit)}:${mode}:`;
 }
 export function lessonTrainerItems(
   supply: Supply,
@@ -28,6 +28,7 @@ export function lessonTrainerItems(
       task.allowedModes.includes(mode) &&
       fitsTopic(task.requiredLetters ?? '', unit) &&
       fitsTopic(task.learnerText, unit) &&
+      fitsTopic(task.resultText ?? '', unit) &&
       task.options.every((option) => fitsTopic(option.text, unit)),
   );
 }
@@ -44,9 +45,7 @@ export async function openTrainerLesson(
   const pool = lessonTrainerItems(supply, kind, section, unit, mode);
   const ids = new Set(pool.map((task) => task.id));
   const prefix = trainerRoutePrefix(kind, section, unit, mode);
-  let route = fresh
-    ? undefined
-    : Object.values(controller.snapshot().customRoutes)
+  const previous = Object.values(controller.snapshot().customRoutes)
         .filter(
           (route) =>
             (route.routeId.startsWith(prefix) ||
@@ -56,13 +55,10 @@ export async function openTrainerLesson(
             ),
         )
         .at(-1);
-  if (route && route.position >= route.steps.length) route = undefined;
+  let route = !fresh && previous && previous.position < previous.steps.length ? previous : undefined;
   if (!route) {
     if (!pool.length) return null;
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
+    const batch = practiceBatch(pool, unit, length, previous?.steps.map(s=>s.itemId) ?? []);
     const routeId = prefix + crypto.randomUUID();
     route = {
       source: 'custom' as const,
@@ -70,7 +66,7 @@ export async function openTrainerLesson(
       version: 1,
       position: 0,
       suspendedInstance: null,
-      steps: pool.slice(0, Math.max(1, length)).map((task, index) => ({
+      steps: batch.map((task, index) => ({
         id: `${routeId}:${index}`,
         itemId: task.id,
         mode,

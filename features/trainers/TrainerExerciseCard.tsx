@@ -1,4 +1,5 @@
 import TaskCardBody from '@/features/lesson/TaskCardBody';
+import { focusTaskControl } from '../lesson/task-focus';
 import AutoAdvance from '../../components/auto-advance';
 import NextExerciseButton from '../../components/next-exercise-button';
 import FeedbackMessage from '../../components/feedback-message';
@@ -71,7 +72,7 @@ export default function TrainerExerciseCard({
   const [stopped, setStopped] = useState(false);
   const [hintOpen, setHintOpen] = useState(false);
   useLayoutEffect(() => {
-    if (result && !busy) nextButton.current?.focus({ preventScroll: true });
+    if (result && !busy) focusTaskControl(nextButton.current);
   }, [result, busy]);
   const [revision, setRevision] = useState(0);
   useLayoutEffect(() => {

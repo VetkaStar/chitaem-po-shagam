@@ -66,6 +66,11 @@ const storyItems = new Set([
 ]);
 
 export function taskSection(task: Task): TrainerSection {
+  if (task.id.startsWith('practice.v1.')) {
+    const section = task.id.split('.')[2];
+    if (section === 'letters' || section === 'syllables' || section === 'words' ||
+      section === 'sentences' || section === 'stories') return section;
+  }
   if (syllableItems.has(task.id)) return 'syllables';
   if (storyItems.has(task.id)) return 'stories';
   if (sentenceItems.has(task.id)) return 'sentences';

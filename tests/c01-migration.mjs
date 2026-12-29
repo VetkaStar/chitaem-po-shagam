@@ -16,7 +16,7 @@ const rawRoute = await mod('lib/curriculum/vendor/source/route.mjs');
 // Keep this regression scoped to the exact C01 transition; the pilot suite covers the full chain.
 const current = await loadSupply(...supplyText());
 export const currentCurriculumSha = current.registry.curriculumSha256;
-const supply = current.previous, old = supply.previous;
+const supply = current.previous.previous, old = supply.previous;
 assert.equal(supply.registry.curriculumSha256, patch.curriculumSha256);
 const original = old.curriculum.items[patch.itemId], corrected = supply.curriculum.items[patch.itemId];
 const legacy = { getItem: () => null };

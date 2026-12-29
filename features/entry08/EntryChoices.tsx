@@ -1,5 +1,6 @@
 import {
   Baby,
+  CaseUpper,
   Gamepad2,
   House,
   Laptop,
@@ -12,6 +13,7 @@ import type { EntryDispatch } from './entry-screen-types';
 
 const symbols = {
   child: Baby,
+  first_letters: CaseUpper,
   parent: UsersRound,
   self: UserRound,
   technology: Laptop,
@@ -21,7 +23,7 @@ const symbols = {
 };
 const pictures: Record<string, string> = {
   technology: 'illustrations/reviewed-120/picture-10-main.webp',
-  videogames: 'illustrations/stories/story-game-build-01.webp',
+  videogames: 'illustrations/words-47-99/word-56-main.webp',
   animals: 'illustrations/reviewed-120/picture-02-main.webp',
   everyday: 'illustrations/reviewed-120/picture-01-main.webp',
 };

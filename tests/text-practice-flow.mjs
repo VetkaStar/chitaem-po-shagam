@@ -489,7 +489,12 @@ for (let remaining = choices.length - 1; remaining > 0; remaining--) {
   currentText().onNext();
   flush();
 }
-assert.equal(currentText().completedTasks, 0, 'only a fully completed round resets progress');
+assert.equal(currentText().completedTasks, choices.length, 'finishing a round keeps its progress');
+assert.equal(currentText().seriesEnd,true);
+assert.equal(currentText().allFinished,true);
+currentText().onRepeatSeries();
+flush();
+assert.equal(currentText().completedTasks,0,'only explicit replay begins the round again');
 const roundAwards = { current: new Set() };
 const priorAwards = awards.length;
 for (let visit = 0; visit < 2; visit++) {

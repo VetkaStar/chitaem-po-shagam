@@ -36,6 +36,7 @@ import StylePicker, { type StyleValue } from './StylePicker';
 import { PortalContext } from './portal-context';
 import TextLibrary from '../library/TextLibrary';
 import { usePortalHistory } from './use-portal-history';
+import { readActivity, rememberActivity } from './last-activity';
 import { parseProfile, profileKey, type Profile } from './profile';
 import { NarrationLabel, useNarrationStatus } from '@/components/narration-status';
 
@@ -77,7 +78,7 @@ export default function AppPortal({
   children,
 }: {
   model: LessonModel;
-  children: ReactNode | ((onAnswer: () => void) => ReactNode);
+  children: ReactNode | ((onAnswer: () => void, onSentences: () => void) => ReactNode);
 }) {
   const [profile, setProfile] = useState<Profile | null>(() => {
       try {
@@ -97,8 +98,18 @@ export default function AppPortal({
       }
     }),
     [menuOpen, setMenuOpen] = useState(false),
+    [last, setLast] = useState(readActivity),
+    [games, setGames] = useState(false),
     [warning, setWarning] = useState('');
   const trainersHeading = useRef<HTMLHeadingElement>(null);
+  const returnToTrainers = useRef(false);
+  useLayoutEffect(() => {
+    if (view !== 'home' || !returnToTrainers.current) return;
+    returnToTrainers.current = false;
+    const heading = trainersHeading.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [view]);
   const narration = useNarrationStatus(model.speaking, model.narrationStatus);
   function showTrainers() {
     const heading = trainersHeading.current;
@@ -171,6 +182,7 @@ export default function AppPortal({
     model.setLessonMic(false);
     model.setPaused(false);
     model.setRest(false);
+    setGames(false);
     model.setParent(false);
     setMenuOpen(false);
     setView(v);
@@ -203,7 +215,7 @@ export default function AppPortal({
         setMenuOpen(false);
         return;
       }
-      model.navigate(
+      model.openLesson(
         stage as Stage,
         (mode || 'read') as 'read' | 'fly' | 'type',
       );
@@ -212,12 +224,12 @@ export default function AppPortal({
     }
     if (id.startsWith('picture:')) {
       model.update('pictureMode', id.endsWith(':letters') ? 'letters' : 'free');
-      model.navigate('pictures', 'read');
+      model.openLesson('pictures', 'type', id.endsWith(':letters') ? 'letters' : 'free');
       go('lesson');
       return;
     }
     if (stages.some((s) => s.id === id)) {
-      model.navigate(id as Stage, 'read');
+      model.openLesson(id as Stage, 'read');
       go('lesson');
     } else go(id);
   }
@@ -258,15 +270,30 @@ export default function AppPortal({
       setWarning('Не удалось выйти из профиля. Попробуйте ещё раз.');
     }
   }
-  usePortalHistory(
-    view === 'lesson'
+  const route = view === 'lesson'
       ? model.stage === 'pictures'
         ? `picture:${model.settings.pictureMode}`
         : `lesson:${model.stage}:${model.mode}`
-      : view,
-    model.ready,
-    start,
+      : view;
+  usePortalHistory(route, model.ready, start,
+    model.rest || model.paused ? games ? 'games' : 'movement' : null,
+    next => {
+      model.stop();
+      if (!next) model.schedule.returned(false);
+      setMenuOpen(false);
+      setGames(next === 'games');
+      model.setPaused(false);
+      model.setRest(!!next);
+    },
   );
+  const registerActivity = (id: string) => {
+    const saved = rememberActivity(id);
+    if (saved) setLast(prev => prev?.route === id ? prev : saved);
+  };
+  useEffect(() => {
+    if (profile && model.ready && model.settings.styleChosen && !['program','curriculum'].includes(route))
+      registerActivity(route);
+  }, [route, model.ready, model.settings.styleChosen, profile]);
   const trainerId = view.startsWith('trainer:') ? view.split(':')[1] : '';
   const section = sections.find(
     (s) =>
@@ -340,6 +367,11 @@ export default function AppPortal({
             onSelect={start}
             onAbout={() => go('about')}
             onCabinet={() => go('cabinet')}
+            onGames={() => {
+              model.stop();
+              model.setRest(true);
+              setGames(true);
+            }}
             onClose={() => setMenuOpen(false)}
             open={menuOpen}
           />}
@@ -373,10 +405,12 @@ export default function AppPortal({
                 onChange={changeStyle}
                 onDone={() => model.update('styleChosen', true)}
               />
-            ) : view === 'curriculum' || view === 'programs' ? (
+            ) : ['curriculum','programs','program','report'].includes(view) ? (
               <CurriculumEntry
                 key={view}
                 catalog={view === 'programs'}
+                resume={view === 'program' || view === 'report' ? view : undefined}
+                onStudy={registerActivity}
                 suspended={model.parent || model.rest || model.paused}
                 settings={model.settings}
                 sound={model.settings.sound}
@@ -387,14 +421,17 @@ export default function AppPortal({
                   if (q.audioUsable !== undefined && q.audioUsable !== null)
                     model.update('sound', q.audioUsable);
                 }}
-                onExit={() => go('home')}
+                onExit={() => {
+                  returnToTrainers.current = true;
+                  go('home');
+                }}
               />
             ) : navigationSection ? (
               <SectionTrainers section={navigationSection} onSelect={start} />
             ) : view === 'lesson' ? (
               <FreeExposureContext.Provider value={recordFree}>
                 {typeof children === 'function'
-                  ? children(() => start('lesson:' + model.stage + ':answer'))
+                  ? children(() => start('lesson:' + model.stage + ':answer'), () => start('sentences'))
                   : children}
               </FreeExposureContext.Provider>
             ) : view.startsWith('answer:') ? (
@@ -428,8 +465,11 @@ export default function AppPortal({
                 profile={profile}
                 stars={model.stars}
                 history={model.history}
-                onContinue={() => start(profile.start)}
+                lastTitle={last?.title}
+                onContinue={() => start(last?.route ?? profile.start)}
                 onPrograms={() => go('programs')}
+                onResults={() => go('report')}
+                onPersonal={() => go('curriculum')}
                 onEdit={() => go('edit')}
                 onLogout={logout}
               />
@@ -448,14 +488,14 @@ export default function AppPortal({
               />
             ) : view in textLabels ? (
               <FreeExposureContext.Provider value={recordFree}>
-                <TextLibrary key={view} kind={view as TextKind} model={model} />
+                <TextLibrary key={view} kind={view as TextKind} model={model} onExit={next => next ? start(next) : go('home')} />
               </FreeExposureContext.Provider>
             ) : (
               <section className="portal-panel home-panel">
                 <div className="home-greeting">
                   <div>
                     <h1>Привет, {profile.name}!</h1>
-                    <p>Начнём с тренажёра «{preferred}» или выберем другой?</p>
+                    <p>{last ? <>Последнее занятие&nbsp;— «{last.title}».</> : <>Начнём с тренажёра «{preferred}» или выберем другой?</>}</p>
                   </div>
                   <img src="./reading-fox.webp" width="104" height="104" alt="" />
                 </div>
@@ -463,9 +503,9 @@ export default function AppPortal({
                   <button
                     type="button"
                     className="primary"
-                    onClick={() => start(profile.start)}
+                    onClick={() => start(last?.route ?? profile.start)}
                   >
-                    Начать занятие →
+                    {last ? 'Продолжить занятие →' : 'Начать занятие →'}
                   </button>
                   <button type="button" onClick={() => go('programs')}>
                     Учебные программы
@@ -478,7 +518,6 @@ export default function AppPortal({
                     Все тренажёры ↓
                   </button>
                 </div>
-                <p className="home-help">Продолжить личную дорожку или курс можно в «Учебных программах».</p>
                 <h2 ref={trainersHeading} tabIndex={-1} className="home-trainers-heading">
                   Все тренажёры
                 </h2>
@@ -519,7 +558,7 @@ export default function AppPortal({
       </PortalContext.Provider>
       </NarrationLabel.Provider>
       <ParentSettings model={model} />
-      <RestDialog model={model} />
+      <RestDialog model={model} games={games} setGames={setGames} />
       <MicrophoneConsent model={model} />
     </div>
   );

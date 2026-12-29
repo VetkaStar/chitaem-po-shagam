@@ -101,6 +101,10 @@ try {
     }
     async function measure(name) {
       await page.locator('.task-card-body').waitFor();
+      await page.waitForFunction(
+        () => !document.querySelector('.free-material.is-pending, .task-card[aria-busy=true]'),
+      );
+      if (name === 'hint') await page.locator('.hint-box').waitFor();
       await page.evaluate(() => document.fonts.ready);
       const value = await page.locator('.task-card').evaluate((card) => {
         const rect = (e) => {
@@ -307,7 +311,7 @@ try {
   await answer();
   await page.getByRole('button', { name: /Дальше.*Enter/ }).click();
   await page
-    .getByRole('heading', { name: 'Ты позанимался. Здорово!' })
+    .getByRole('heading', { name: 'Занятие пройдено!' })
     .waitFor();
   assert.deepEqual(await frame(), startFrame);
   assert.deepEqual(await primary(), startPrimary);

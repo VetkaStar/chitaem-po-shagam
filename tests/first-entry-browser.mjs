@@ -97,10 +97,16 @@ try {
   completed.push(
     'known age skipped and short questionnaire answer survives reload',
   );
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.getByRole('button', { name: 'К тренажёрам', exact: true }).click();
   await page
     .getByRole('heading', { name: 'Все тренажёры', exact: true })
     .waitFor();
+  assert(await page.locator('.home-trainers-heading').evaluate(el =>
+    document.activeElement === el && el.getBoundingClientRect().top >= 0 &&
+    document.querySelector('#home-trainers button').getBoundingClientRect().bottom <= innerHeight,
+  ), 'leaving placement should show the trainer options, including on a short phone');
+  await page.setViewportSize({ width: 1920, height: 1080 });
   assert.equal(await page.locator('.exercise').count(), 0);
   assert.equal(await page.locator('.portal-grid .portal-card').count(), 6);
   assert.equal(
@@ -116,7 +122,7 @@ try {
     .getByRole('heading', { name: 'Все тренажёры', exact: true })
     .waitFor();
   completed.push(
-    'defer opens 7 sections with collapsed trainer submenus without an entry check',
+    'defer opens all 6 sections with collapsed trainer submenus without an entry check',
   );
   await page
     .locator('.app-bar')

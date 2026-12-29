@@ -5,6 +5,7 @@ import { stages, type Stage } from './config';
 import type { LessonModel } from './use-lesson';
 export default function TopicNavigation({
   model,
+  onSentences,
   compact = false,
 }: {
   model: Pick<
@@ -20,42 +21,34 @@ export default function TopicNavigation({
     | 'navigate'
   >;
   compact?: boolean;
+  onSentences?: () => void;
 }) {
   const { stage, settings, changeTopic, done, speak, speaking } = model;
   const next = nextTopic(stage, settings.unit);
-  const current =
-    stage === 'pictures' ? 'Называем картинки' : topicNames[settings.unit];
+  const current = topicNames[settings.unit];
+  const toSentences =
+    stage === 'pictures' && settings.unit === topicNames.length - 1;
   return (
     <TopicBar
       compact={compact}
-      chipLabel={
-        stage === 'pictures'
-          ? ''
-          : `${stages.find((s) => s.id === stage)?.name ?? 'Тема'} · тема`
-      }
+      chipLabel={`${stages.find((s) => s.id === stage)?.name ?? 'Тема'} · тема`}
       unit={settings.unit}
       current={current}
-      caption={
-        stage === 'pictures'
-          ? 'Моя тема'
-          : `Тема ${settings.unit + 1} из ${topicNames.length}${settings.unit === topicNames.length - 1 ? ' · обзор всех букв' : ''}`
-      }
-      nextTitle={stage === 'pictures' ? 'Новые картинки' : 'Следующая тема'}
-      nextShort={stage === 'pictures' ? 'Новые' : 'Следующая'}
-      nextLabel={stage === 'pictures' ? 'Ещё одно занятие' : next.label}
+      caption={`Тема ${settings.unit + 1} из ${topicNames.length}`}
+      nextTitle={toSentences ? 'Перейти' : 'Следующая тема'}
+      nextShort={toSentences ? 'Дальше' : 'Следующая'}
+      nextLabel={next.label}
       done={done && !model.skippedCount}
       speaking={speaking}
       onPrevious={
-        stage !== 'pictures' && settings.unit > 0
+        settings.unit > 0
           ? () => changeTopic(stage, settings.unit - 1)
           : undefined
       }
-      onSelect={
-        stage !== 'pictures' ? (unit) => changeTopic(stage, unit) : undefined
-      }
+      onSelect={(unit) => changeTopic(stage, unit)}
       onNext={() =>
-        stage === 'pictures'
-          ? model.navigate('pictures', 'type')
+        toSentences && onSentences
+          ? onSentences()
           : changeTopic(next.stage as Stage, next.unit)
       }
       onSpeak={() =>

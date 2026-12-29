@@ -54,6 +54,37 @@ try {
         target.bottom <= next.y && next.bottom <= innerHeight;
     });
     assert(visible, 'target or primary action hidden at ' + width);
+    if (server && width === 390) {
+      const progressKey = await p.evaluate(() =>
+        'reading-local:' + sessionStorage.getItem('reading-active-profile-v1') + ':reading-steps-v3');
+      await p.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.cards?.length, progressKey);
+      const state = () => p.evaluate(key => {
+        const { cards, history, stars } = JSON.parse(localStorage.getItem(key));
+        return { cards, history, stars };
+      }, progressKey);
+      const lesson = await state();
+      const firstGallery = '**/games/index.html*';
+      await p.route(firstGallery, route => route.abort('failed'), { times: 1 });
+      await button('Открыть меню').click();
+      await button('Игротека').click();
+      const retry = button('Попробовать ещё раз');
+      await retry.waitFor({ timeout: 5000 });
+      await fits();
+      await retry.click();
+      await button('Ещё 8 игр').waitFor();
+      await p.locator('iframe[data-ready="true"]').waitFor();
+      await p.route('**/games/adventures/index.html*', route => route.fulfill({
+        contentType: 'text/html', body: '<!doctype html><title>Incomplete response</title>',
+      }), { times: 1 });
+      await button('Ещё 8 игр').click();
+      await retry.waitFor({ timeout: 5000 });
+      await button('Вернуться').click();
+      await p.locator('.games-dialog').waitFor({ state: 'detached' });
+      await p.waitForFunction(() => !history.state?.rest);
+      assert.deepEqual(await state(), lesson);
+      assert.equal(await p.locator('iframe').count(), 0);
+      console.log('PASS offline games retry, incomplete response and safe return to the same card');
+    }
     await p.locator('.app-brand').click();
     if (width < 700) {
       await button('Открыть меню').click();
@@ -86,6 +117,8 @@ try {
     await p.unrouteAll();
     await p.locator('#startup button').click();
     await p.locator('.first-visit').waitFor();
+    await p.evaluate(() => window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: new Error('ABORTED') })));
+    assert.equal(await p.locator('#update-notice').count(), 0, 'cancelling narration is not a failed deployment');
     await p.evaluate(() => window.dispatchEvent(new Event('vite:preloadError')));
     await p.getByRole('button', { name: 'Позже' }).click();
     await p.locator('#update-notice').waitFor({ state: 'detached' });

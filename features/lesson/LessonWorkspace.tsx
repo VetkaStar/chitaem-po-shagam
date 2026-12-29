@@ -13,6 +13,7 @@ export default function LessonWorkspace({
   model,
   answer = false,
   onAnswer,
+  onSentences,
   onPractice,
   children,
   controls,
@@ -24,6 +25,7 @@ export default function LessonWorkspace({
   model: LessonModel;
   answer?: boolean;
   onAnswer?: () => void;
+  onSentences?: () => void;
   onPractice?: (mode: Mode) => void;
   children?: ReactNode;
   controls?: ReactNode;
@@ -38,7 +40,7 @@ export default function LessonWorkspace({
       {settings.layout === 'focus' ? (
         <>
           <h1 className="sr-only">{title ?? currentStage.title}</h1>
-          <FocusBar model={model} topic={topic?.(true)} />
+          <FocusBar model={model} topic={topic?.(true) ?? <TopicNavigation model={model} compact onSentences={onSentences} />} />
         </>
       ) : (
         <>
@@ -49,7 +51,7 @@ export default function LessonWorkspace({
                   <>
                     ШАГ {stages.findIndex((s) => s.id === stage) + 1} ·{' '}
                     {stage === 'pictures'
-                      ? 'НАЗЫВАЕМ ПРЕДМЕТЫ'
+                      ? 'СЛОВА ПО КАРТИНКАМ'
                       : stage === 'words'
                         ? 'ПЕРВЫЕ СЛОВА'
                         : currentStage.name.toUpperCase()}
@@ -66,7 +68,7 @@ export default function LessonWorkspace({
               </span>
             </span>
           </div>
-          {topic ? topic(false) : <TopicNavigation model={model} />}
+          {topic ? topic(false) : <TopicNavigation model={model} onSentences={onSentences} />}
         </>
       )}
       <div className="lesson-controls">
@@ -98,7 +100,7 @@ export default function LessonWorkspace({
       {model.schedule.due && (
         <p className="muted">После этого задания предложим отдохнуть.</p>
       )}
-      {children === undefined ? <ExerciseCard model={model} /> : children}
+      {children === undefined ? <ExerciseCard model={model} onSentences={onSentences} /> : children}
     </section>
   );
 }

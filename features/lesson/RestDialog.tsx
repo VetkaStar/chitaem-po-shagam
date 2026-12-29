@@ -7,10 +7,15 @@ import {
 } from '@/components/ui/dialog';
 import { useRef, useEffect } from 'react';
 import RestHub from '@/components/rest-hub';
+import GameRoom from './GameRoom';
 import type { LessonModel } from './use-lesson';
 export default function RestDialog({
   model,
+  games,
+  setGames,
 }: {
+  games: boolean;
+  setGames: (open: boolean) => void;
   model: Pick<
     LessonModel,
     | 'schedule'
@@ -32,6 +37,10 @@ export default function RestDialog({
       opened.current = Date.now();
     }
   }, [rest, paused]);
+  useEffect(() => {
+    // Games and movement share a break, even if the child switches back.
+    if (games) engaged.current = true;
+  }, [games]);
   function close() {
     stop();
     model.schedule.returned(
@@ -39,6 +48,7 @@ export default function RestDialog({
     );
     setPaused(false);
     setRest(false);
+    setGames(false);
   }
   return (
     <>
@@ -52,26 +62,41 @@ export default function RestDialog({
         }}
       >
         <DialogContent
-          className="rest-dialog hub-dialog"
+          className={games ? 'games-dialog' : 'rest-dialog hub-dialog'}
+          showCloseButton={!games}
           data-vision={settings.colorVision}
         >
-          <DialogTitle className="dialog-heading">Время отдохнуть</DialogTitle>
-          <DialogDescription>
-            Можно выбрать игру, размяться или просто побыть в тишине.
-          </DialogDescription>
-          <RestHub
-            onEngage={() => {
-              engaged.current = true;
-            }}
-            vision={settings.colorVision}
-            motion={settings.motion}
-            autoSpeech={settings.autoSpeech}
-            sound={settings.sound}
-            onSpeak={speak}
-            onReturn={() => {
-              close();
-            }}
-          />
+          {games ? (
+            <GameRoom
+              sound={settings.sound}
+              motion={settings.motion}
+              onClose={close}
+              onMove={() => setGames(false)}
+            />
+          ) : (
+            <>
+              <DialogTitle className="dialog-heading">
+                Время отдохнуть
+              </DialogTitle>
+              <DialogDescription>
+                Можно размяться, поиграть или посидеть в тишине.
+              </DialogDescription>
+              <RestHub
+                onEngage={() => {
+                  engaged.current = true;
+                }}
+                onGames={() => {
+                  stop();
+                  setGames(true);
+                }}
+                sound={settings.sound}
+                onSpeak={speak}
+                onReturn={() => {
+                  close();
+                }}
+              />
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>

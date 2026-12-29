@@ -316,6 +316,90 @@ try {
   assert.equal(adultObservation.result,'correct');assert.equal(adultObservation.reading.status,'observed');
   assert.equal(await voice.evaluate(()=>window.entryHarness.speech.length),0);
   passed.push('Adult voice: no ninth question, final passage reading plus correct meaning accepted');
+  const solo = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  solo.setDefaultTimeout(9000);
+  solo.on('pageerror', e=>errors.push(e.message));
+  await solo.route('**/__entry08.html*',route=>route.fulfill({contentType:'text/html',body:html}));
+  const press=async name=>{
+    await solo.getByRole('button',{name,exact:true}).click();
+    await solo.locator('.entry08[aria-busy="false"]').waitFor();
+    assert.equal(await solo.locator('.entry08-error').count(),0);
+  };
+  await solo.goto(address+'/base/__entry08.html');
+  for (const name of ['Ребёнок сам','8–12 лет','Животные','Дальше','Круг','Отвечать нажатием','Послушать рассказ']) await press(name);
+  await solo.evaluate(()=>window.entryHarness.completeSound());
+  await solo.locator('.entry08-pick').first().waitFor();
+  await press(await solo.evaluate(()=>{
+    const h=window.entryHarness, c=h.bank.cards[h.controller.snapshot().profile.entry08.active.cardId];
+    return c.question.options.find(o=>c.question.correctOptionIds.includes(o.id)).text;
+  }));
+  await press('Дальше');
+  await solo.locator('.print-check .guided-art').waitFor();
+  await press('КОТ');
+  await solo.reload();
+  await press('Пёс');
+  await press('Под стол');
+  await solo.screenshot({path:path.join(dir,'solo-stories.png'),fullPage:true});
+  await press('Начать занятие');
+  const student=()=>solo.evaluate(()=>{
+    const p=window.entryHarness.controller.snapshot().profile;
+    return p.personalPath08[p.entry08.id];
+  });
+  assert.equal((await student()).cursor.nodeId,'p1.F02');
+  assert.equal((await student()).observations.length,0);
+  await press('Пауза');
+  await press('Выбрать другой уровень');
+  await solo.locator('.level-samples button').first().click();
+  await press('Начать с этого уровня');
+  await solo.getByText('Знакомимся с буквами').waitFor();
+  await press('У');
+  await press('А');
+  await press('Следующая буква');
+  await solo.reload();
+  await press('У');
+  await press('Следующая буква');
+  await press('М');
+  await press('К заданию');
+  assert.equal((await student()).cursor.nodeId,'p1.A01');
+  for (const syllable of ['МА','МУ']) {
+    await press('Продолжить');
+    const audio = solo.getByRole('button',{name:'Послушать пример',exact:true});
+    const box = await audio.boundingBox();
+    await press('Послушать пример');
+    assert.deepEqual(await solo.getByRole('button',{name:'Остановить',exact:true}).boundingBox(),box);
+    await press('Остановить');
+    await press('Продолжить');
+    const parts=async word=>{
+      for (const letter of word) await solo.locator('.curriculum-token-bank button').filter({hasText:letter}).click();
+      await press('Проверить · Enter');
+    };
+    if (syllable === 'МА') {
+      await parts('АМ');
+      await press('Попробовать ещё раз');
+      const positions=()=>solo.locator('.curriculum-token-bank button').allTextContents();
+      const before=await positions();
+      await solo.reload();
+      await solo.locator('.curriculum-token-bank').waitFor();
+      assert.deepEqual(await positions(),before);
+      await solo.screenshot({path:path.join(dir,'solo-retry.png'),fullPage:true});
+    }
+    await parts(syllable);
+    await press('Дальше · Enter');
+    if ((await student()).paused) await press('Продолжить');
+    await press('Дальше без проверки');
+    if(syllable==='МА') await press('Продолжить на этом уровне');
+  }
+  await press('Попробовать следующий шаг');
+  const progressed=await student();
+  assert.equal(progressed.cursor.nodeId,'p1.A02');
+  assert.ok(progressed.observations.every(o=>o.reading!=='observed'));
+  await press('Пауза');
+  await press('Выбрать другой уровень');
+  await solo.locator('.level-samples button').last().click();
+  await press('Начать с этого уровня');
+  assert.deepEqual((await student()).observations,progressed.observations);
+  assert.equal((await student()).cursor.nodeId,'p1.F02');
+  passed.push('Solo print probes, switching levels without data loss, first letters, sound, error retry, reload and unassessed progression');
   assert.deepEqual(errors, []);
   fs.writeFileSync(
     path.join(dir, 'report.json'),

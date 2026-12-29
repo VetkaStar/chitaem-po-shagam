@@ -40,7 +40,7 @@ function load(name, globals = {}) {
   );
   return (cache[name] = module.exports);
 }
-const { makeDeck, wordPool, pictureAnswer } = load('session');
+const { makeDeck, wordPool, picturePool, pictureAnswer } = load('session');
 for (let unit = 0; unit < 6; unit++) {
   assert(wordPool(unit).length >= 1);
   assert(
@@ -245,10 +245,10 @@ console.log(
   'PASS slow reading: stretched vowels, 11-second pause, order, reset, unrelated speech and confidence.',
 );
 const { nextTopic, topicNames } = load('topics');
-assert.equal(topicNames.length, 13);
+assert.equal(topicNames.length, 21);
 assert.equal(nextTopic('syllables', 0).unit, 1);
-assert.equal(nextTopic('syllables', 12).stage, 'words');
-assert.equal(nextTopic('words', 12).stage, 'pictures');
+assert.equal(nextTopic('syllables', topicNames.length - 1).stage, 'words');
+assert.equal(nextTopic('words', topicNames.length - 1).stage, 'pictures');
 assert.equal(nextTopic('pictures', 0).stage, 'pictures');
 console.log('PASS: next topics and section boundaries.');
 
@@ -261,8 +261,44 @@ assert.equal(breakDue(6, 3, 8), true);
 assert.equal(breakDue(5, 0, 8), false);
 console.log('Break frequency and lesson-end priority passed');
 
+const { checkTyped } = load('learning');
+assert.equal(checkTyped('е', 'Ё'), false);
+assert.equal(checkTyped('ё', 'Е'), false);
+assert.equal(checkTyped('е\u0308', 'Ё'), true);
+assert.equal(checkTyped(' ё ', 'Ё'), true);
+assert.equal(checkTyped('й', 'Й'), true);
+assert.equal(checkTyped('и', 'Й'), false);
+assert.equal(checkTyped('xа', 'А'), false);
+assert.equal(checkTyped('елка', 'ЁЛКА'), true);
 const curriculum = load('learning').levels;
-assert.equal(curriculum.length, 13);
+const pictureWords = load('learning').pictures.map(p => p.word);
+assert.equal(pictureWords.length, new Set(pictureWords).size);
+for (const [unit, level] of curriculum.entries()) {
+  const targets = picturePool(unit);
+  assert.ok(targets.length > 0);
+  assert.equal(targets.length, new Set(targets).size);
+  for (const word of targets) {
+    assert.ok(wordPool(unit).includes(word));
+    for (const ch of word) assert.ok(level.letters.includes(ch), word + ' before ' + ch);
+  }
+}
+assert.deepEqual(Array.from(picturePool(0)), ['МАМА']);
+assert.deepEqual(new Set(picturePool(1)), new Set(['АУ','МАМА','МУ']));
+assert.deepEqual(new Set(picturePool(curriculum.length-1)), new Set(pictureWords));
+for (const [answer, target] of [['АУ-У','АУ'],['МУУ','МУ'],['Будильник','ЧАСЫ'],['Монитор','ЭКРАН']]) {
+  assert.equal(pictureAnswer(answer, target, true).kind, 'exact');
+  assert.notEqual(pictureAnswer(answer, target, false).kind, 'exact');
+}
+for (const [answer, target] of [['Окно','РАМА'],['Дверь','ПОДЪЕЗД'],['Корова','МУ']])
+  assert.equal(pictureAnswer(answer, target, true).kind, 'part');
+assert.equal(curriculum.length, 21);
+for(let i=1;i<curriculum.length;i++){
+  const prior=curriculum[i-1].letters, next=curriculum[i].letters;
+  assert(prior.every(letter=>next.includes(letter)));
+  assert(next.length-prior.length<=3);
+  if(i<curriculum.length-1)assert(next.length>prior.length);
+}
+assert.equal(new Set(curriculum.at(-1).letters).size,33);
 for (const level of curriculum.slice(0, -1)) {
   assert(level.syllables.length > 0);
   for (const text of [...level.syllables, ...level.words])
@@ -597,7 +633,7 @@ const { fitsTopic } = load('topic-material');
 const { textsForTopic } = load('topic-texts');
 assert.deepEqual(Array.from(wordPool(0)), ['МАМА']);
 assert(!wordPool(0).includes('ЧЕРЕПАХА'));
-for (let unit = 0; unit < 13; unit++) {
+for (let unit = 0; unit < curriculum.length; unit++) {
   for (const kind of ['sentences', 'stories', 'poems']) {
     const texts = textsForTopic(kind, unit);
     assert(texts.length > 0);
@@ -628,6 +664,23 @@ const soundHtml = renderToStaticMarkup(
 );
 assert(soundHtml.includes('[б]'));
 assert(!soundHtml.includes('[бэ]'));
+const { letterCue } = loadView('features/lesson/letter-practice.ts');
+for (const [letter, name] of [['Ь', 'мягкий знак'], ['Ъ', 'твёрдый знак']]) {
+  for (const letterMode of ['sounds', 'alphabet']) {
+    const html = renderToStaticMarkup(React.createElement(LetterDisplay, {
+      letter, settings: { letterMode, letterCase: 'both', color: true },
+    }));
+    assert(html.includes(letter) && html.includes(name));
+    assert(!html.includes('consonant') && !html.includes('—'));
+    assert.equal(letterCue(letter, letterMode).sample, name);
+  }
+}
+for (const letter of 'БВГДЖЗЙКЛМНПРСТФХЦЧШЩЕЁЮЯ') {
+  const cue = letterCue(letter, 'sounds');
+  assert.equal(cue.label, 'Послушать пример');
+  assert.equal(cue.sample[0], letter);
+  assert(cue.sample.includes('. '));
+}
 console.log(
   'PASS shared topics and letter presentation: all target alphabets, no advanced early words, case and sound/name distinction',
 );

@@ -46,22 +46,29 @@ try {
         const body = el.parentElement;
         const actions = body.nextElementSibling;
         const primary = actions.querySelector('.primary').getBoundingClientRect();
-        const secondary = actions.querySelector('.dock-side,.text-button');
-        const second = secondary.getBoundingClientRect();
-        const hit = document.elementFromPoint(second.left + second.width / 2, second.top + second.height / 2);
+        const secondary = [...actions.querySelectorAll('.dock-side,.text-button')].filter(el=>el.checkVisibility());
+        const boxes = secondary.map(el=>el.getBoundingClientRect());
         const frame = body.parentElement.getBoundingClientRect();
         return body.scrollHeight <= body.clientHeight + 1 &&
           el.getBoundingClientRect().bottom < primary.top &&
-          primary.bottom + 5 < second.top && second.bottom + 8 < frame.bottom &&
-          Math.abs(second.left + second.width / 2 - frame.left - frame.width / 2) < 2 &&
-          secondary.contains(hit);
+          boxes.length > 0 &&
+          Math.abs((boxes[0].left + boxes.at(-1).right) / 2 - frame.left - frame.width / 2) < 2 &&
+          boxes.every((second, i) => {
+            const hit = document.elementFromPoint(second.left + second.width / 2, second.top + second.height / 2);
+            return primary.bottom + 5 < second.top && second.bottom + 8 < frame.bottom &&
+              (!i || boxes[i-1].right < second.left) && secondary[i].contains(hit);
+          });
       }), name + ' clipped or misaligned the result or actions');
+      if (name === 'catch') assert.equal(await page.locator('.task-card-actions .dock-side:visible').count(), 2);
     }
     try {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.locator('#home-trainers').getByText('Слова', { exact: true }).click();
       await page.locator('.portal-grid').getByRole('button', { name: 'Целое слово' }).click();
       await tab('Ловлю').click();
+      // Three distinct words are available from the second topic.
+      await button('Выбрать другую тему').click();
+      await page.locator('.topic-options button').nth(1).click();
       const token = page.locator('.catch-token:not(.caught)').first();
       await token.waitFor();
       await ready();
@@ -74,7 +81,9 @@ try {
       await check('catch', start, viewport.motion);
       assert.match(await page.locator('.completion').innerText(), /Выполнено 3 из 3/);
       await button('Следующее занятие').waitFor();
-      // Stay in the first topic, whose only word is МАМА.
+      // Return to the first topic, whose only word is МАМА.
+      await button('Выбрать другую тему').click();
+      await page.locator('.topic-options button').first().click();
       await tab('Пишу').click();
       await button('Пропустить').waitFor();
       await ready();

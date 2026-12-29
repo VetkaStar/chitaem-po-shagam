@@ -10,6 +10,14 @@ export const familySpec = [
   {id:'sumka',word:'СУМКА',parts:['СУМ','КА'],unit:8},
   {id:'lampa',word:'ЛАМПА',parts:['ЛАМ','ПА'],unit:11},
   {id:'krupa',word:'КРУПА',parts:['КРУ','ПА'],unit:11},
+  {id:'voda',word:'ВОДА',parts:['ВО','ДА'],unit:12},
+  {id:'ryba',word:'РЫБА',parts:['РЫ','БА'],unit:13},
+  {id:'reka',word:'РЕКА',parts:['РЕ','КА'],unit:14},
+  {id:'kasha',word:'КАША',parts:['КА','ША'],unit:15},
+  {id:'dynya',word:'ДЫНЯ',parts:['ДЫ','НЯ'],unit:16},
+  {id:'chasy',word:'ЧАСЫ',parts:['ЧА','СЫ'],unit:17},
+  {id:'kuritsa',word:'КУРИЦА',parts:['КУ','РИ','ЦА'],unit:18},
+  {id:'ekran',word:'ЭКРАН',parts:['ЭК','РАН'],unit:19},
 ];
 export const textSpec = [
   {id:'pilot-story-bag-v1',lines:['У мамы сумка.','Там крупа.'],unit:11,question:'Что в сумке?',options:['Крупа','Лампа'],answer:'Крупа'},
@@ -23,15 +31,15 @@ export async function auditContent(server) {
   const {availableBridges}=await load('content/word-bridges.ts');
   const {wordFamilies,availableFamilies,familyForTopic}=await load('content/word-families.ts');
   const {textsForTopic}=await load('lib/topic-texts.ts');
-  assert.equal(levels.length,13,'existing topic indexes must remain unchanged');
-  assert.equal(levels[12].letters.length,33,'old unit 12 remains alphabet overview');
+  assert.equal(levels.length,21,'the first twelve topics are followed by eight short introductions and review');
+  assert.equal(levels.at(-1).letters.length,33,'the final topic remains the alphabet overview');
   assert.deepEqual(wordFamilies.map(f=>f.id).sort(),familySpec.map(f=>f.id).sort());
   const families=familySpec.map(expected=>{
     const matches=availableBridges(levels[expected.unit].letters).filter(x=>x.word===expected.word);
     assert.equal(matches.length,1,`exactly one ${expected.word} bridge at unit ${expected.unit}`);
     assert.deepEqual(matches[0].parts,expected.parts);
     assert.equal(familyForTopic(expected.id,expected.unit)?.word,expected.word);
-    for(let unit=0;unit<13;unit++)assert.equal(availableFamilies(unit).some(f=>f.id===expected.id),unit>=expected.unit);
+    for(let unit=0;unit<levels.length;unit++)assert.equal(availableFamilies(unit).some(f=>f.id===expected.id),unit>=expected.unit);
     for(const target of expected.parts)assert(availableBridges(levels[expected.unit].letters,target,expected.id).every(f=>f.parts.includes(target)));
     assert.equal(matches[0].parts.join(''),matches[0].word);
     if(expected.unit)assert(!availableBridges(levels[expected.unit-1].letters).some(x=>x.word===expected.word),`${expected.word} unlocked too early`);
@@ -56,7 +64,7 @@ export async function auditContent(server) {
     for(let unit=0;unit<expected.unit;unit++)assert(!textsForTopic('stories',unit).some(x=>x.id===item.id),`${item.id}: unlocked too early ${unit}`);
     return {...expected,item};
   });
-  assert.equal(availableBridges(levels[12].letters,'ЩЁ').length,0,'no unrelated fallback');
+  assert.equal(availableBridges(levels.at(-1).letters,'ЩЁ').length,0,'no unrelated fallback');
   for(const part of ['СУМ','ЛАМ','КРУ'])assert(levels.some(l=>l.syllables.includes(part)),`${part}: available as a practiced syllable`);
   return {families,texts};
 }

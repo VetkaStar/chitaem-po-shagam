@@ -127,7 +127,7 @@ export default function EntryProbe({
           {v.phase === 'read' && (
             <div className="entry08-actions">
               <button onClick={() => dispatch('target_audio')}>
-                <Volume2 size={18} /> Послушать слово
+                <Volume2 size={18} /> {(v.target ?? '').includes(' ') ? 'Послушать текст' : (v.target ?? '').length === 2 ? 'Послушать слог' : 'Послушать слово'}
               </button>
               <button disabled={busy} onClick={() => dispatch('help')}>
                 Помоги

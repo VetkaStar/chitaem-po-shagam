@@ -1,4 +1,5 @@
 import TaskCardBody from '@/features/lesson/TaskCardBody';
+import { focusTaskControl } from '../lesson/task-focus';
 import type { TaskPresentation } from '../curriculum/presentation';
 import type { Outcome } from '../../lib/curriculum/contracts';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -34,6 +35,7 @@ export default function TrainerLessonSession({
   section,
   mode = 'read',
   onBusyChange,
+  onExit,
 }: {
   controller: CurriculumController;
   supply: Supply;
@@ -42,6 +44,7 @@ export default function TrainerLessonSession({
   section: TrainerSection;
   mode?: Mode;
   onBusyChange?: (busy: boolean) => void;
+  onExit: () => void;
 }) {
   const { state, view, busy, error, run, act } =
     useCurriculumSession(controller);
@@ -85,6 +88,9 @@ export default function TrainerLessonSession({
   const route = routeId ? state.customRoutes[routeId] : undefined;
   const offset = route ? routeOffset(route) : 0;
   const complete = !!route && route.position >= route.steps.length;
+  const results = complete && !result ? routeResults(state, route) : null;
+  const forward = !!results?.correct && !results.skipped && !results.practice;
+  const nextUnit = model.settings.unit + 1;
   const current =
     route && state.route?.routeId === routeId && view?.kind === 'task'
       ? view
@@ -126,7 +132,7 @@ export default function TrainerLessonSession({
   }, [active]);
   useEffect(() => {
     if (ready && route && !current && !blocked)
-      nextButton.current?.focus({ preventScroll: true });
+      focusTaskControl(nextButton.current);
   }, [ready, current, route, blocked]);
   return (
     <>
@@ -221,10 +227,11 @@ export default function TrainerLessonSession({
             className="completion task-card-body"
             aria-label="Результат занятия"
           >
-            <h2>
-              {complete ? 'Ты позанимался. Здорово!' : 'Занятие сохранено'}
-            </h2>
-            {complete && <SessionResults {...routeResults(state, route)} />}
+            {results ? (
+              <SessionResults {...results} motion={model.settings.motion} />
+            ) : (
+              <h2>Занятие сохранено</h2>
+            )}
           </TaskCardBody>
           <div className="task-card-actions">
             <button
@@ -235,17 +242,43 @@ export default function TrainerLessonSession({
                 if (event.key === 'Enter' && event.repeat)
                   event.preventDefault();
               }}
-              onClick={() =>
-                act(async () => {
+              onClick={() => {
+                if (forward) {
+                  model.stop();
+                  if (nextUnit < topicNames.length)
+                    model.update('unit', nextUnit);
+                  else onExit();
+                  return;
+                }
+                return act(async () => {
                   if (complete) await start(true);
                   else await nextTrainerTask(controller, 7);
-                })
-              }
+                });
+              }}
             >
-              {complete ? 'Ещё занятие' : 'Дальше · Enter'}
+              {forward
+                ? nextUnit < topicNames.length
+                  ? `К теме ${nextUnit + 1} →`
+                  : 'К разделу →'
+                : complete
+                  ? 'Ещё занятие'
+                  : 'Дальше · Enter'}
             </button>
+            {forward && (
+              <button
+                className="text-button"
+                disabled={blocked}
+                onClick={() => act(() => start(true))}
+              >
+                Ещё занятие
+              </button>
+            )}
             {complete && (
-              <button disabled={blocked} onClick={() => model.setRest(true)}>
+              <button
+                className="text-button"
+                disabled={blocked}
+                onClick={() => model.setRest(true)}
+              >
                 Отдохнуть
               </button>
             )}

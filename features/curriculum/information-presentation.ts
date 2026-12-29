@@ -51,6 +51,9 @@ export function informationFromSource(
     instruction:
       typeof source.instruction === 'string' ? source.instruction : '',
     texts: [...new Set(texts.filter(Boolean))],
+    ...(source.kind === 'correction_info' && source.reason === 'unassessable' ? {needsCompanion:true} : {}),
+    ...(source.action === 'meaning_anchor' && typeof source.visibleText === 'string' &&
+      !source.fullTextHidden && source.showText !== false ? {modelWord: source.visibleText} : {}),
     spokenTexts:
       typeof source.spokenText === 'string' ? [source.spokenText] : [],
   };

@@ -16,6 +16,7 @@ fs.mkdirSync(reportDir, { recursive: true });
 const server = await createServer({
   configFile: path.join(root, 'vite.pages.config.ts'),
   base: '/base/',
+  cacheDir: path.join(root,'.local/curriculum-onboarding-browser/vite'),
   server: {
     host: '127.0.0.1',
     hmr: false,
@@ -52,6 +53,10 @@ try {
     route.fulfill({ contentType: 'text/html', body: html }),
   );
   const page = await context.newPage();
+  page.on('response', (response) => {
+    if (response.status() >= 400)
+      console.error('HTTP', response.status(), response.url());
+  });
   page.on('pageerror', (error) =>
     errors.push({ message: error.message, stack: error.stack }),
   );
@@ -61,7 +66,10 @@ try {
   async function ready() {
     await page.waitForFunction(
       () => window.onboardingFixtureError || window.onboardingHarness,
-    );
+    ).catch(error => {
+      console.error('Onboarding fixture failed to initialize',errors);
+      throw error;
+    });
     assert.equal(
       await page.evaluate(() => window.onboardingFixtureError),
       undefined,
@@ -486,7 +494,11 @@ try {
   await mainPage.goto(address + '/base/');
   await mainPage
     .getByRole('button', { name: 'Учебные программы', exact: true })
-    .waitFor();
+    .waitFor().catch(async error => {
+      await mainPage.screenshot({path: path.join(reportDir, 'failed-main-entry.png')});
+      console.error('Onboarding, main entry', { failed, errors, text:(await mainPage.locator('body').innerText()).slice(0,400) });
+      throw error;
+    });
   const supplyRequests = () =>
     requests.filter((url) =>
       /content\/curriculum\/(curriculum|entry_registry)\.json/.test(url),

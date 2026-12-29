@@ -22,7 +22,9 @@ class AppBoundary extends Component<{ children: ReactNode }> {
 }
 
 // An open tab may still reference the preceding release. Never reload mid-task.
-window.addEventListener('vite:preloadError', () => {
+window.addEventListener('vite:preloadError', (event) => {
+  const reason = (event as Event & { payload?: unknown }).payload;
+  if (reason instanceof Error && (reason.message === 'ABORTED' || reason.name === 'AbortError')) return;
   if (document.getElementById('update-notice')) return;
   const notice = document.createElement('dialog');
   notice.id = 'update-notice';

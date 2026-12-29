@@ -1,4 +1,5 @@
 import TaskCardBody from '@/features/lesson/TaskCardBody';
+import { focusTaskControl } from '../lesson/task-focus';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import ExerciseHeader from '../../components/exercise-header';
 import type { LessonModel } from '../lesson/use-lesson';
@@ -8,7 +9,8 @@ import { useCurriculumSession } from '../curriculum/use-curriculum-session';
 import AnswerCard from './AnswerCard';
 import { openAnswer, nextAnswer, answerItems } from './session';
 import AvailableTopic from '../../components/available-topic';
-import { topicNames } from '../../lib/topics';
+import { nextTopic, topicNames } from '../../lib/topics';
+import type { Stage } from '../lesson/config';
 import { useInstructionAudio } from '../curriculum/use-instruction-audio';
 import type { AnswerSection } from './types';
 import {
@@ -56,6 +58,9 @@ export default function AnswerSession({
   }, []);
   const route = routeId ? state.customRoutes[routeId] : undefined;
   const complete = !!route && route.position >= route.steps.length;
+  const results = complete ? routeResults(state, route) : null;
+  const next =
+    section === 'sentences' ? null : nextTopic(section, model.settings.unit);
   const current =
     route && state.route?.routeId === routeId && view?.kind === 'task'
       ? view
@@ -76,6 +81,10 @@ export default function AnswerSession({
     feedback === 'incorrect' ||
     feedback === 'uncertain' ||
     feedback === 'input_error';
+  const forward =
+    !retry && results?.correct && !results.skipped && !results.practice
+      ? next
+      : null;
   const offset = route ? routeOffset(route) : 0;
   const repeat = async () => {
     if (!route) return;
@@ -97,7 +106,7 @@ export default function AnswerSession({
   );
   useEffect(() => {
     if (ready && route && !current && !blocked)
-      nextButton.current?.focus({ preventScroll: true });
+      focusTaskControl(nextButton.current);
   }, [ready, current, route, blocked]);
   const active = !!current;
   const updateActivity = useEffectEvent((value: boolean) => {
@@ -193,20 +202,21 @@ export default function AnswerSession({
             className="completion task-card-body"
             aria-label="Результат задания"
           >
-            <h2>
-              {complete && !retry
-                ? 'Ты позанимался. Здорово!'
-                : feedback === 'correct'
+            {results && !retry ? (
+              <SessionResults {...results} motion={model.settings.motion} />
+            ) : (
+              <h2>
+                {feedback === 'correct'
                   ? 'Верно!'
                   : feedback === 'skipped'
                     ? 'Задание пропущено'
                     : 'Попробуем ещё раз'}
-            </h2>
-            {complete && !retry && (
-              <SessionResults {...routeResults(state, route)} />
+              </h2>
             )}
             {complete &&
               !retry &&
+              !forward &&
+              model.settings.unit < topicNames.length - 1 &&
               offset + route.steps.length < model.settings.length && (
                 <p>
                   Вопросы этой темы закончились. В следующих темах появятся
@@ -223,22 +233,44 @@ export default function AnswerSession({
                 if (event.key === 'Enter' && event.repeat)
                   event.preventDefault();
               }}
-              onClick={() =>
-                act(async () => {
+              onClick={() => {
+                if (forward) {
+                  model.stop();
+                  model.changeTopic(forward.stage as Stage, forward.unit);
+                  return;
+                }
+                return act(async () => {
                   if (retry) await repeat();
                   else if (complete) await start(true);
                   else await nextAnswer(controller);
-                })
-              }
+                });
+              }}
             >
-              {retry
-                ? 'Попробовать ещё раз · Enter'
-                : complete
-                  ? 'Ещё занятие'
-                  : 'Дальше · Enter'}
+              {forward
+                ? forward.stage === section
+                  ? `К теме ${forward.unit + 1} →`
+                  : forward.label + ' →'
+                : retry
+                  ? 'Попробовать ещё раз · Enter'
+                  : complete
+                    ? 'Ещё занятие'
+                    : 'Дальше · Enter'}
             </button>
+            {forward && (
+              <button
+                className="text-button"
+                disabled={blocked}
+                onClick={() => act(() => start(true))}
+              >
+                Ещё занятие
+              </button>
+            )}
             {complete && (
-              <button disabled={blocked} onClick={() => model.setRest(true)}>
+              <button
+                className="text-button"
+                disabled={blocked}
+                onClick={() => model.setRest(true)}
+              >
                 Отдохнуть
               </button>
             )}

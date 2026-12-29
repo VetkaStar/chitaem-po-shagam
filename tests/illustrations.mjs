@@ -43,7 +43,22 @@ for (const source of pilotAudit.sources) {
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source.path)).digest('hex'), source.sha256);
 }
 const bankIds = new Set(Object.values(bankAudit.words));
-const original = Object.entries(illustrations).filter(([id]) => !bankIds.has(id));
+const lessonArt = Object.entries(illustrations).filter(([id])=>id.startsWith('lesson-'));
+assert.equal(lessonArt.length,15);
+assert.equal(new Set(lessonArt.map(([,p])=>p.variants.main.src)).size, lessonArt.length);
+for(const [id,p] of lessonArt) {
+  assert.equal(wordIllustrations[p.target.toUpperCase()],id);
+  const frame=p.variants.main;
+  const bytes=fs.readFileSync('public/'+frame.src);
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+  assert.equal(frame.width,480);
+  assert.equal(frame.height,480);
+  assert.ok(frame.alt && frame.alt.length>10);
+  assert.equal(bytes.readUInt16LE(26)&0x3fff,frame.width);
+  assert.equal(bytes.readUInt16LE(28)&0x3fff,frame.height);
+}
+for(const unit of load('lib/learning.ts').levels) for (const word of unit.words) assert.ok(illustrations[wordIllustrations[word]], word);
+const original = Object.entries(illustrations).filter(([id]) => !bankIds.has(id) && !id.startsWith('lesson-'));
 assert.equal(original.length, 122);
 assert.equal(original.filter(([id]) => !Object.hasOwn(pilotIllustrations, id)).length, 117);
 for (const [id, item] of original) {
@@ -162,7 +177,7 @@ const registered = Object.keys(bankAudit.words).length;
 assert.equal(registered, words.length);
 assert.equal(registered, bankIds.size);
 assert(Object.keys(bankAudit.words).every((word) => words.includes(word)));
-assert.equal(Object.keys(illustrations).length, original.length + registered);
+assert.equal(Object.keys(illustrations).length, original.length + registered + lessonArt.length);
 for (const [index, word] of words.entries()) {
   const id = 'word-' + (100 + index);
   assert(wordBank.some((entry) => entry.word === word), word);

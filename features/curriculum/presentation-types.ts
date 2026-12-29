@@ -43,5 +43,7 @@ export interface InfoPresentation {
   instruction: string;
   texts: string[];
   spokenTexts: string[];
+  modelWord?: string;
+  needsCompanion?: boolean;
 }
 export type Presentation = TaskPresentation | InfoPresentation;

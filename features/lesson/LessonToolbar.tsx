@@ -11,13 +11,13 @@ export default function LessonToolbar({
 }: {
   model: Pick<
     LessonModel,
-    'mode' | 'stage' | 'navigate' | 'settings' | 'update'
+    'mode' | 'stage' | 'openLesson' | 'settings' | 'update'
   >;
   answer?: boolean;
   onAnswer?: () => void;
   onPractice?: (mode: Mode) => void;
 }) {
-  const { mode, stage, navigate } = model;
+  const { mode, stage, openLesson } = model;
   return (
     <>
       <div className="toolbar">
@@ -27,7 +27,7 @@ export default function LessonToolbar({
             onValueChange={(v) => {
               if (v === 'answer') onAnswer?.();
               else if (onPractice) onPractice(v as Mode);
-              else navigate(stage, v as Mode);
+              else openLesson(stage, v as Mode);
             }}
           >
             <TabsList className="mode-list practice-modes">

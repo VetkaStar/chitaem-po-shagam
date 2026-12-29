@@ -77,6 +77,19 @@ try {
     await page.waitForFunction(() => !document.querySelector('.free-material.is-pending'));
     assert.equal(await word.textContent(), 'СОВА');
     assert.deepEqual(await card.boundingBox(), frame);
+    // Saving a newly opened exercise may finish after the learner opens the topic picker.
+    await page.evaluate(() => {
+      window.qaExposure.hold = true;
+      window.qaLesson.navigate('words', 'fly', ['КОТ', 'ЛУНА', 'РАМА']);
+    });
+    await pending();
+    await page.getByRole('button', {name:/^Выбрать другую тему/}).click();
+    const option = page.locator('.topic-options button').nth(1);
+    await option.focus();
+    await commit();
+    assert.ok(await option.evaluate(el => el === document.activeElement), 'Late save stole focus');
+    await option.click();
+    await page.waitForFunction(() => window.qaLesson.settings.unit === 1);
     Object.assign(item, {frame, label, seen});
     await page.close();
     console.log('PASS centered loading, continuous task transition and retry at ' + width);

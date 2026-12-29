@@ -3,9 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { compileCurriculum, supplyText } from './curriculum-harness.mjs';
 const root = process.cwd(),
   out = path.join(root, '.local/entry08-personal-tests');
 fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
+for (const name of ['practice','placement']) fs.writeFileSync(path.join(out, name + '.js'),
+  ts.transpileModule(fs.readFileSync('lib/entry08/' + name + '.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText);
 fs.writeFileSync(path.join(out, 'package.json'), '{"type":"module"}');
 fs.writeFileSync(
   path.join(out, 'personal.js'),
@@ -21,13 +26,13 @@ fs.copyFileSync(
   path.join(out, 'vendor/lite-entry.mjs'),
 );
 const P = await import(pathToFileURL(path.join(out, 'personal.js')));
+const L = await import(pathToFileURL(path.join(out, 'placement.js')));
 const E = await import(pathToFileURL(path.join(out, 'vendor/lite-entry.mjs')));
 const bank = JSON.parse(
   fs.readFileSync('content/curriculum/lite-bank.json', 'utf8'),
 );
-const curriculum = JSON.parse(
-  fs.readFileSync('content/curriculum/curriculum.json', 'utf8'),
-);
+const { loadSupply } = await import(pathToFileURL(compileCurriculum()+'/lib/curriculum/loader.js'));
+const { curriculum } = await loadSupply(...supplyText());
 const entry = E.createEntry({ age: '8to12', reads: 'short_words' }, 'test');
 const tests = [];
 const test = (name, fn) => {
@@ -37,6 +42,71 @@ const test = (name, fn) => {
 const begin = () =>
   P.startPersonal(entry, bank, curriculum, { attempts: [{ untouched: true }] });
 const taskOf = (run) => curriculum.items[run.active.taskId];
+test('504 placement paths respect prior knowledge without promoting on audio errors or skipping untested long words', () => {
+  let count = 0;
+  for (const age of ['under8','8to12','13plus'])
+    for (const reads of ['letters','syllables','short_words','multi_part','sentences','texts','unknown'])
+      for (const interest of ['animals','technology','videogames','everyday']) {
+        const levels = {};
+        for (const mode of ['correct','all-miss','miss-meaning','buttons-only','buttons-error','skip']) {
+          let e = E.createEntry({age,reads,respondent:'parent',input:'buttons',
+            companion:mode.startsWith('buttons-')?'no':'yes',interests:[interest]},'placement-test');
+          e = E.accessReady(e,{voiceAvailable:false,voiceOptIn:false});
+          for(let i=0; ;i++) {
+            assert(i<60);
+            const plan=E.nextScreen(e,bank);
+            if(plan.kind==='report') break;
+            if(plan.kind==='pause') {e=E.resume(E.pause(e));continue;}
+            if(plan.kind==='open') {e=E.openCard(e,bank,plan);continue;}
+            const {phase,instanceId,cardId}=e.active;
+            if(phase==='feedback') e=E.next(e);
+            else if(mode==='skip') e=E.skip(e,bank);
+            else if(phase==='listen') {
+              const {state,effect}=E.requestAudio(e,bank,{scope:'target',userGesture:true});
+              e=E.finishAudio(state,effect);
+            } else if(phase==='read') {
+              e=E.submitCompanion(e,bank,{instanceId,correct:mode!=='all-miss',actor:'adult'});
+            } else if(phase==='question') {
+              const q=bank.cards[cardId].question;
+              const optionId=['miss-meaning','buttons-error'].includes(mode)
+                ? q.options.find(o=>!q.correctOptionIds.includes(o.id)).id : q.correctOptionIds[0];
+              e=E.submitChoice(e,bank,{instanceId,optionId});
+            } else assert.fail(phase);
+          }
+          const before=JSON.stringify(e), projected=L.placementEntry(e);
+          const run=L.prepareLetters(P.startPersonal(projected,bank,curriculum,{}),e);
+          const node=E.report(projected,bank).startNodeId;
+          assert.equal(JSON.stringify(e),before);
+          assert.equal(run.cursor.nodeId,node);
+          assert.equal(run.observations.length,0);
+          assert(!run.paused && run.active);
+          const level=curriculum.programs.find(p=>p.id===run.cursor.sourceProgramId).defaultPath.indexOf(node);
+          assert(level>=0);
+          levels[mode]=level;
+          if(mode==='all-miss' && !e.observations.some(o=>o.groupId==='CV')) {
+            assert.equal(L.suggestedStart(e),'CV2');
+          } else if(mode==='all-miss' || (reads==='letters' && mode.startsWith('buttons'))) {
+            assert.equal(L.suggestedStart(e),'letters');
+            assert.deepEqual(L.pendingLetters(run,curriculum).slice(0,3),['А','У','М']);
+          }
+          if (age==='under8' && mode==='correct' && reads==='letters') assert.equal(L.suggestedStart(e),'CV2');
+          count++;
+        }
+        assert(levels['buttons-error'] <= levels['buttons-only']);
+        assert(levels.skip <= levels.correct);
+        assert(levels['miss-meaning'] <= levels.correct);
+      }
+  assert.equal(count,504);
+});
+test('A child can choose an easier print level or reach stories with three correct choices',()=>{
+  assert.equal(L.printAnswer('word','').startLevel,'letters');
+  assert.equal(L.printAnswer('word','КИТ').startLevel,'letters');
+  assert.equal(L.printAnswer('word','КОТ').printProbe,'phrase');
+  assert.equal(L.printAnswer('phrase','Лев').startLevel,'CVC');
+  assert.equal(L.printAnswer('phrase','Пёс').printProbe,'story');
+  assert.equal(L.printAnswer('story','Под стул').startLevel,'SUBJECT');
+  assert.equal(L.printAnswer('story','Под стол').startLevel,'LOCATE2');
+});
 const _speech = (run, text, extra = {}) => {
   const captureId = `capture:${run.revision}`;
   run = P.startPersonalCapture(run, captureId);
@@ -692,7 +762,48 @@ test('A listening example asks the question once. A click alone cannot certify r
   assert.equal(P.nextPersonal(run, curriculum).proposedNodeId, null);
 });
 
-test('Both age budgets allow a complete guided path using only visible stages', () => {
+test('Question buttons vary, stay put for hints, and a mistake can be corrected without fabricated reading', () => {
+  const { run, c, task } = atTask('choice');
+  const indexes = new Set();
+  for (let n = 0; n < 36; n++) {
+    run.active.instanceId = 'choice:' + n;
+    const view = P.personalView(run, c);
+    indexes.add(view.options.findIndex(o => task.answer.correctOptionIds.includes(o.id)));
+    assert.deepEqual(P.personalView(structuredClone(run), c).options, view.options);
+    const withoutMedia = P.cancelPersonalMedia(run);
+    assert.deepEqual(P.personalView(withoutMedia, c).options, view.options);
+  }
+  assert.equal(indexes.size, task.options.length);
+  const wrong = task.options.find(o => !task.answer.correctOptionIds.includes(o.id));
+  const missed = P.answerPersonal(run, c, {instanceId:run.active.instanceId, kind:'choice',optionIds:[wrong.id]});
+  assert.equal(P.personalView(missed, c).canRetry, true);
+  const second = P.retryPersonal(missed);
+  assert.deepEqual(P.personalView(second, c).options, P.personalView(run, c).options);
+  assert.equal(P.answerPersonal(second,c,{instanceId:run.active.instanceId,kind:'choice',optionIds:task.answer.correctOptionIds}),second);
+  const corrected = P.answerPersonal(second,c,{instanceId:second.active.instanceId,kind:'choice',optionIds:task.answer.correctOptionIds});
+  assert.deepEqual(corrected.observations.map(o=>o.result), ['incorrect','correct']);
+  assert.equal(corrected.observations[1].assisted,true);
+  assert.equal(corrected.observations[1].reading,null);
+});
+
+test('A missed question stays on the current sentence through retry and reload', () => {
+  const task = Object.values(curriculum.items).find(t=>t.kind==='passage' && t.answer.questions.length>1);
+  const {run,c}=atTask('passage');
+  c.episodes[run.cursor.episodeId].steps[0].itemId=task.id;
+  run.active.taskId=task.id;
+  const answer=(r,q,correct)=>P.answerPersonal(r,c,{instanceId:r.active.instanceId,kind:'choice',
+    optionIds:[q.options.find(o=>q.correctOptionIds.includes(o.id)===correct).id]});
+  const q = task.answer.questions[0];
+  const question = P.answerPersonal(run,c,{kind:'unassessed',instanceId:run.active.instanceId});
+  const missed=answer(question,q,false);
+  assert.equal(P.personalView(missed,c).retryPrompt,q.prompt);
+  assert.equal(P.personalView(missed,c).supportText,q.support);
+  const retry=P.retryPersonal(JSON.parse(JSON.stringify(missed)));
+  assert.equal(retry.active.questionIndex,0);
+  assert.equal(answer(retry,q,true).active.questionIndex,1);
+});
+
+for (const solo of [true,false]) test((solo?'Solo button practice':'Reading checked by a companion')+' reaches every level with either age budget', () => {
   const profile = { knownLetters: [], availableCapabilities: [], confirmedSkills: [], skillBasis: {} };
   for (const budget of [3, 5]) for (const program of curriculum.programs) {
     const node = curriculum.nodes[program.defaultPath[0]];
@@ -705,6 +816,7 @@ test('Both age budgets allow a complete guided path using only visible stages', 
     run = P.nextPersonal(run, curriculum);
     const visited = [node.id];
     let iterations = 0;
+    let choices = 0, correctFirst = 0;
     while (iterations++ < 2500) {
       const active = run.active, task = active && taskOf(run);
       const view = P.personalView(run, curriculum, profile);
@@ -713,8 +825,9 @@ test('Both age budgets allow a complete guided path using only visible stages', 
       if (run.paused) run = P.nextPersonal(run, curriculum, { newVisit: true });
       else if (run.episodeComplete) {
         if (curriculum.nodes[run.cursor.nodeId].defaultNext === 'COMPLETE') break;
-        if (view.nextTitle) {
-          run = P.nextPersonal(run, curriculum, { acceptProposed: true, profile });
+        if (solo) assert.equal(view.nextTitle, null);
+        if (solo ? view.practiceTitle : view.nextTitle) {
+          run = P.nextPersonal(run, curriculum, { acceptProposed: !solo, advancePractice: solo, profile });
           visited.push(run.cursor.nodeId);
         } else run = P.nextPersonal(run, curriculum, { continueEpisode: true, profile });
       } else if (active.phase === 'info') {
@@ -725,7 +838,7 @@ test('Both age budgets allow a complete guided path using only visible stages', 
         }
         run = P.nextPersonal(answer({ kind: 'info' }), curriculum);
       } else if (active.phase === 'feedback') {
-        run = view.canReadChoice ? P.readPersonalChoice(run, curriculum) : P.nextPersonal(run, curriculum);
+        run = !solo && view.canReadChoice ? P.readPersonalChoice(run, curriculum) : P.nextPersonal(run, curriculum);
       } else if (active.phase === 'listen') {
         const audio = P.requestPersonalAudio(run, curriculum, { scope: 'target', userGesture: true });
         run = P.finishPersonalAudio(audio.run, { ...audio.effect, ok: true });
@@ -733,10 +846,12 @@ test('Both age budgets allow a complete guided path using only visible stages', 
         const correct = (task.answer.questions?.[active.questionIndex] ?? task.answer).correctOptionIds;
         assert.equal(correct.length, 1);
         assert.ok(view.options.some(option => option.id === correct[0]));
+        choices++;
+        if (view.options[0].id === correct[0]) correctFirst++;
         run = answer({ kind: 'choice', optionIds: correct });
       } else if (active.phase === 'read') {
         assert.ok(view.text, task.id);
-        run = answer({ kind: 'companion', actor: 'adult', correct: true });
+        run = answer(solo ? {kind:'unassessed'} : { kind: 'companion', actor: 'adult', correct: true });
       } else if (active.phase === 'answer') run = answer({
         kind: task.kind, value: task.answer.value, tokenIds: task.partTokens?.map(t => t.tokenId),
         segments: task.answer.segments, boundaries: task.answer.acceptedBoundaries?.[0],
@@ -745,6 +860,8 @@ test('Both age budgets allow a complete guided path using only visible stages', 
     }
     assert.ok(iterations < 2500, 'No progress at ' + run.cursor.nodeId + ' budget ' + budget);
     assert.deepEqual(visited, program.defaultPath);
+    assert.ok(choices>25 && correctFirst / choices < 0.6 && correctFirst > 0);
+    if (solo) assert.ok(run.observations.every(o => o.reading !== 'observed'));
     assert.deepEqual(profile.confirmedSkills, []);
     console.log('PASS', program.id, budget, 'answers per visit,', visited.length, 'levels,', run.observations.length, 'observations');
   }

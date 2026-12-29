@@ -1,6 +1,13 @@
 import { fitsTopic } from './topic-material';
 import { wordBank } from '../content/word-bank';
-import { levels, normalize } from './learning';
+import { levels, normalize, pictures } from './learning';
+
+export function picturePool(unit: number) {
+  const introduced = new Set(wordPool(unit));
+  return pictures
+    .filter((item) => introduced.has(item.word))
+    .map((item) => item.word);
+}
 
 // All word exercises follow the selected cumulative alphabet.
 export function wordPool(unit: number) {
@@ -37,6 +44,40 @@ export function makeDeck(
   return result.slice(0, length);
 }
 export const synonyms: Record<string, string[]> = {
+  МАМА: ['МАМОЧКА', 'МАТЬ', 'МАМУЛЯ'],
+  ПАПА: ['ПАПОЧКА', 'ОТЕЦ', 'ПАПУЛЯ'],
+  АУ: ['АУУ', 'ААУ', 'АУАУ'],
+  МУ: ['МУУ', 'МУУУ', 'МУМУ'],
+  УХО: ['УШКО'],
+  МУХА: ['МУШКА'],
+  НОС: ['НОСИК'],
+  СОСНА: ['СОСЕНКА'],
+  СЛОН: ['СЛОНИК', 'СЛОНЁНОК'],
+  РАМА: ['РАМКА', 'РАМОЧКА'],
+  МАК: ['МАКОВЫЙ ЦВЕТОК'],
+  РУКА: ['ЛАДОНЬ', 'ЛАДОШКА', 'РУЧКА'],
+  СУМКА: ['СУМОЧКА'],
+  МОСТ: ['МОСТИК'],
+  ТОРТ: ['ТОРТИК'],
+  СТОЛ: ['СТОЛИК'],
+  САНИ: ['САНКИ', 'САНОЧКИ'],
+  КИТ: ['КИТЁНОК'],
+  ЛАМПА: ['ЛАМПОЧКА', 'СВЕТИЛЬНИК'],
+  СУП: ['СУПЧИК'],
+  ПОМИДОР: ['ТОМАТ', 'ПОМИДОРКА'],
+  СОВА: ['СОВУШКА', 'СОВЁНОК'],
+  КНИГА: ['КНИЖКА', 'КНИЖЕЧКА'],
+  ГРИБ: ['ГРИБОК'],
+  РАКЕТА: ['КОСМИЧЕСКАЯ РАКЕТА'],
+  ЗОНТ: ['ЗОНТИК'],
+  РОЗА: ['РОЗОЧКА'],
+  ДЫНЯ: ['ДЫНЬКА'],
+  МЯЧ: ['МЯЧИК'],
+  ЧАСЫ: ['ЧАСИКИ', 'БУДИЛЬНИК'],
+  ШАРФ: ['ШАРФИК'],
+  ЗАЯЦ: ['ЗАЙЧИК', 'ЗАЙКА', 'ЗАЙЧОНОК'],
+  ЭКРАН: ['МОНИТОР'],
+  ПОДЪЕЗД: ['ВХОД В ДОМ'],
   ДОМ: ['ДОМИК', 'ИЗБА', 'ИЗБУШКА', 'ЖИЛИЩЕ'],
   КОТ: ['КОТИК', 'КОШКА', 'КОШЕЧКА', 'КОТЕНОК', 'КОТЁНОК'],
   ЛУНА: ['МЕСЯЦ'],
@@ -174,6 +215,42 @@ export function pictureAnswer(value: string, target: string, free = false) {
   const text = normalize(value);
   if (!text) return { kind: 'empty' as const };
   if (text === normalize(target)) return { kind: 'exact' as const };
+  const prompt: Record<string, [string[], string]> = {
+    МУ: [
+      ['КОРОВА', 'ТЕЛЁНОК', 'КОРОВКА'],
+      'Да, это корова. Какой звук она издаёт?',
+    ],
+    АУ: [
+      ['ДЕВОЧКА', 'ЛЕС'],
+      'Она зовёт кого-то в лесу. Напиши, что она кричит.',
+    ],
+    СОМ: [['РЫБА', 'РЫБКА'], 'Да, это рыба! А как называется рыба с усами?'],
+    РАМА: [['ОКНО', 'ОКОШКО'], 'Да, это окно. Во что вставляют стекло?'],
+    МОХ: [
+      ['ТРАВА', 'ЗЕЛЕНЬ'],
+      'Он мягкий, как ковёр, и растёт на камнях. Как он называется?',
+    ],
+    ОСЫ: [['ОСА'], 'Оса одна, а как назвать сразу нескольких?'],
+    СОСНА: [
+      ['ДЕРЕВО', 'ЁЛКА', 'ЕЛЬ'],
+      'Посмотри на длинные иголки. Как называется такое дерево?',
+    ],
+    МАК: [
+      ['ЦВЕТОК', 'ЦВЕТОЧЕК'],
+      'Да, это цветок! Его название начинается со звука «м».',
+    ],
+    РОЗА: [
+      ['ЦВЕТОК', 'ЦВЕТОЧЕК'],
+      'Да, это цветок! Его название начинается со звука «р».',
+    ],
+    ПОДЪЕЗД: [
+      ['ДОМ', 'ДВЕРЬ', 'ВХОД'],
+      'Как называется общий вход в дом с квартирами?',
+    ],
+  };
+  const clue = prompt[target];
+  if (clue?.[0].some((answer) => normalize(answer) === text))
+    return { kind: 'part' as const, message: clue[1] };
   const detail = pictureParts[target],
     part = detail?.parts.find((p) => normalize(p) === text);
   if (part)
@@ -195,6 +272,11 @@ export function pictureAnswer(value: string, target: string, free = false) {
       message: `Да, по форме или цвету похоже! Мы загадали другое. Посмотри на новую картинку. ${target === 'ЛУНА' ? 'Это луна в ночном небе.' : `Здесь ${target.toLowerCase()}.`} Напиши «${target}».`,
     };
   const alias = synonyms[target]?.find((x) => normalize(x) === text);
+  if (alias && free && (target === 'АУ' || target === 'МУ'))
+    return {
+      kind: 'exact' as const,
+      message: `Верно! Коротко запишем «${target}».`,
+    };
   if (alias && free)
     return {
       kind: 'exact' as const,

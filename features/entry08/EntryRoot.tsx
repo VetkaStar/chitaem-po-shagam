@@ -1,6 +1,8 @@
 import { ArrowLeft } from 'lucide-react';
+import StudyLoading from '../onboarding/StudyLoading';
 import EntryScreens from './EntryScreens';
 import PersonalLesson from './PersonalLesson';
+import LetterSteps from './LetterSteps';
 import { useEntry08 } from './use-entry08';
 import type { CurriculumController } from '../curriculum/controller';
 import type { Supply } from '../../lib/curriculum/types';
@@ -21,14 +23,17 @@ export default function EntryRoot(props: {
     props.media,
     props.suspended,
   );
+  if (!m.ui && !m.error) return <StudyLoading onExit={props.onExit} />;
   if (!m.ui)
     return (
-      <section className="portal-panel" aria-busy={m.busy}>
-        <p role={m.error ? 'alert' : 'status'}>
-          {m.error || 'Открываем знакомство…'}
-        </p>
+      <section className="portal-panel">
+        <p role="alert">{m.error}</p>
+        <button type="button" onClick={() => window.location.reload()}>Обновить страницу</button>
+        <button type="button" onClick={props.onExit}>К тренажёрам</button>
       </section>
     );
+  if (m.ui.page === 'lesson' && m.personal && m.letters.length)
+    return <LetterSteps {...m} personal={m.personal} />;
   if (m.ui.page === 'lesson' && m.view && m.personal)
     return (
       <PersonalLesson

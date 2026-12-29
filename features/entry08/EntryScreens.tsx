@@ -2,6 +2,7 @@ import { ArrowRight, Mic, Square } from 'lucide-react';
 import TaskInstruction from '../../components/task-instruction';
 import EntryChoices from './EntryChoices';
 import EntryProbe from './EntryProbe';
+import Placement from './Placement';
 import type { EntryScreensProps } from './entry-screen-types';
 export type {
   EntryScreensProps,
@@ -14,6 +15,7 @@ const roles: [string, string][] = [
   ['child', 'Ребёнок сам'],
   ['parent', 'Взрослый о ребёнке'],
   ['self', 'Я о себе'],
+  ['first_letters', 'Начать с первых букв'],
 ];
 const ages: [string, string][] = [
   ['under8', 'До 8 лет'],
@@ -37,7 +39,6 @@ export default function EntryScreens(props: EntryScreensProps) {
     page,
     answers,
     question,
-    report,
     dispatch,
     busy,
     capturing,
@@ -46,7 +47,7 @@ export default function EntryScreens(props: EntryScreensProps) {
   } = props;
   const child = answers.respondent === 'child';
   const answer = (id: string, value: string) =>
-    dispatch('answer', { id, value });
+    value === 'first_letters' ? dispatch('first_letters') : dispatch('answer', { id, value });
   const titles: Record<string, string> = {
     role: 'Кто сейчас отвечает?',
     age: child
@@ -61,10 +62,10 @@ export default function EntryScreens(props: EntryScreensProps) {
     mic_trial: 'Попробуем микрофон',
     probe: 'Короткое знакомство',
     pause: 'Сделаем паузу?',
-    report: 'Начнём отсюда',
+    report: props.printProbe ? 'Попробуем прочитать' : props.adjusting ? 'С чего начнём?' : 'Начнём отсюда',
   };
   const instructions: Record<string, string> = {
-    role: 'Выбери один вариант. Можно отвечать самостоятельно или вместе со взрослым.',
+    role: 'Ответь сам или со взрослым. Если пока не читаешь, начни с первых букв.',
     age: 'Выбери свой возраст. Этот вопрос можно пропустить.',
     questions: 'Выберите один вариант. Если сложно ответить, пропустите вопрос.',
     interests:
@@ -76,7 +77,6 @@ export default function EntryScreens(props: EntryScreensProps) {
       'Всё сохранено. «Продолжить» — вернуться к заданиям. «Начать заниматься» — закончить знакомство и перейти к выбранному началу.',
     report: 'Начало подобрано. Нажми «Начать занятие», когда будешь готов.',
   };
-  const extraStrengths = report?.strengths?.filter((text) => !report.note.includes(text)) ?? [];
   return (
     <section
       className="entry08 lesson"
@@ -88,7 +88,7 @@ export default function EntryScreens(props: EntryScreensProps) {
         <h1>{titles[page]}</h1>
       </header>
       <div className="entry08-card">
-        {page !== 'probe' && (
+        {page !== 'probe' && page !== 'report' && (
           <TaskInstruction
             text={instructions[page] ?? titles[page]}
             sound
@@ -119,7 +119,7 @@ export default function EntryScreens(props: EntryScreensProps) {
               </p>
             )}
             <EntryChoices
-              rows={question.options}
+              rows={question.id==='reads' ? [['first_letters','Пока не читаю'], ...question.options] : question.options}
               dispatch={dispatch}
               busy={busy}
               onSelect={(value) => answer(question.id, value)}
@@ -223,31 +223,7 @@ export default function EntryScreens(props: EntryScreensProps) {
             </button>
           </div>
         )}
-        {page === 'report' && report && (
-          <div className="entry08-report">
-            <h2>{report.title}</h2>
-            <p>{report.note}</p>
-            {extraStrengths.length > 0 && (
-              <ul>
-                {extraStrengths.map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-              </ul>
-            )}
-            <ol aria-label="Ближайшие цели">
-              {report.nextGoals.slice(0, 2).map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ol>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => dispatch('start_lesson')}
-            >
-              Начать занятие <ArrowRight size={18} />
-            </button>
-          </div>
-        )}
+        {page === 'report' && <Placement {...props}/>}
         {status && (
           <p className="entry08-status" role="status">
             {status}

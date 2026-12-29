@@ -8,6 +8,7 @@ import { entry as E } from '../../lib/entry08/api';
 import type { EntryState, EntryUi } from '../../lib/entry08/types';
 import { migrateAnswers, questionPage } from '../../lib/entry08/migration';
 import { entryHistory } from '../../lib/entry08/profile';
+import { needsPrintProbe, pendingLetters, placementEntry, prepareLetters, printAnswer, startLevels, suggestedStart } from '../../lib/entry08/placement';
 import * as P from '../../lib/entry08/personal';
 import { createEntryMedia } from './media';
 import { browserStorage } from '../../lib/progress/profile-storage';
@@ -49,9 +50,13 @@ export function useEntry08(
     personal?: P.PersonalRun;
   }) => {
     const s = snapshot();
+    // Omit cleared optional fields. Saved progress accepts JSON values only.
+    const ui = { ...(update.ui ?? s.profile.entry08Ui!) };
+    if (ui.printProbe === undefined) delete ui.printProbe;
+    if (ui.startLevel === undefined) delete ui.startLevel;
     const next = await controller.saveEntry08(s.storageRevision, {
       ...update,
-      ui: update.ui ?? s.profile.entry08Ui!,
+      ui,
     });
     if (alive.current) setState(next);
   };
@@ -104,12 +109,14 @@ export function useEntry08(
           : plan.kind === 'access'
             ? 'access'
             : 'probe';
-    await save({ entry: e, ui: { ...ui(), page } });
+    await save({ entry: e, ui: { ...ui(), page,
+      printProbe: page === 'report' && needsPrintProbe(e) ? 'word' : undefined,
+    } });
   };
   const ensureEntry = () =>
     current() ??
     E.createEntry(
-      ui().answers,
+      firstProbeAnswers(ui().answers),
       crypto.randomUUID(),
       entryHistory(snapshot().profile),
     );
@@ -295,6 +302,23 @@ export function useEntry08(
         await halt();
         const p = personal();
         if (!p) return;
+        if (action === 'personal_change_level' && (p.paused || p.episodeComplete)) {
+          return save({ ui: { ...ui(), page: 'report', adjusting: true, startLevel: undefined } });
+        }
+        if (action === 'personal_letter') {
+          const letter = pendingLetters(p, supply.curriculum)[0];
+          if (!letter || payload.target !== letter || p.letterChoice === letter) return;
+          return save({ personal: { ...p, revision: p.revision + 1, letterChoice: String(payload.choice) } });
+        }
+        if (action === 'personal_letter_next') {
+          const letter = pendingLetters(p, supply.curriculum)[0];
+          if (!letter || p.letterChoice !== letter || payload.target !== letter) return;
+          const next = {...p,revision:p.revision+1, familiarLetters:[...(p.familiarLetters ?? []),letter]};
+          delete next.letterChoice;
+          return save({personal:next});
+        }
+        if (action === 'personal_retry')
+          return save({ personal: P.retryPersonal(p) });
         if (action === 'personal_enable_voice') {
           const entry = E.updateInputMode(current()!, bank, 'voice');
           return save({ entry, ui: { ...ui(), answers: { ...ui().answers, input: 'voice' } } });
@@ -313,22 +337,26 @@ export function useEntry08(
           return save({ personal: P.nextPersonal(p, supply.curriculum, { profile: snapshot().profile }) });
         if (action === 'personal_read_choice')
           return save({ personal: P.readPersonalChoice(p, supply.curriculum) });
-        if (action === 'personal_continue' || action === 'personal_advance')
+        if (action === 'personal_continue' || action === 'personal_advance' || action === 'personal_practice' || action === 'personal_repeat')
           return save({
             personal: P.nextPersonal(p, supply.curriculum, {
               continueEpisode: true,
               acceptProposed: action === 'personal_advance',
+              advancePractice: action === 'personal_practice',
+              repeatEpisode: action === 'personal_repeat',
               profile: snapshot().profile,
             }),
           });
         if (action === 'personal_answer') {
-          if (!p.active) return;
+          if (!p.active || payload.instanceId !== p.active.instanceId ||
+            payload.phase !== p.active.phase || payload.questionIndex !== p.active.questionIndex) return;
           const answered = P.answerPersonal(p, supply.curriculum, {
             ...payload, instanceId: p.active.instanceId,
           } as P.PersonalAnswer);
           // A model screen has no answer to score. Its single Continue button
           // commits acknowledgement and the new screen in one transaction.
-          return save({ personal: payload.kind === 'info'
+          return save({ personal: payload.kind === 'info' ||
+            (payload.kind === 'unassessed' && answered.active?.phase === 'feedback' && !answered.active.transformed)
             ? P.nextPersonal(answered, supply.curriculum, { profile: snapshot().profile })
             : answered });
         }
@@ -357,8 +385,25 @@ export function useEntry08(
       }
       const u = ui();
       let e = current();
-      if (action === 'back_to_role' && !e)
-        return save({ ui: { ...u, page: 'role' } });
+      if (action === 'print_check' && u.printProbe && payload.step === u.printProbe)
+        return save({ui: { ...u, ...printAnswer(u.printProbe, String(payload.value)) }});
+      if (action === 'choose_level' && startLevels.some(([id]) => id === payload.value))
+        return save({ui:{...u, startLevel:String(payload.value), printProbe:undefined}});
+      if (action === 'cancel_change' && u.adjusting)
+        return save({ui:{...u,page:'lesson',adjusting:false,startLevel:undefined}});
+      if (action === 'first_letters' && !e) {
+        const answers = { ...u.answers, respondent: u.answers.respondent ?? 'child', startingPoint:'letters', input:'buttons' };
+        const entry = E.finishNow(E.createEntry(answers,crypto.randomUUID(),entryHistory(snapshot().profile)));
+        const run = P.startPersonal(placementEntry(entry,'letters'),bank,supply.curriculum,snapshot().profile as unknown as Record<string, unknown>);
+        return save({entry,ui:{...u,answers,page:'lesson',startLevel:'letters'},personal:prepareLetters(run,entry,'letters')});
+      }
+      if (action === 'back_to_role' && !e) {
+        // The child's interests stay the same if an adult takes over.
+        // The new respondent gives their own assessment of the reading level.
+        const { age, interests } = u.answers;
+        const answers = { ...(age ? { age } : {}), ...(Array.isArray(interests) ? { interests } : {}) };
+        return save({ ui: { ...u, page: 'role', answers, accessHint: false } });
+      }
       if (action === 'answer') {
         const answers = { ...u.answers },
           id = String(payload.id),
@@ -458,12 +503,13 @@ export function useEntry08(
         });
       if (action === 'start_lesson') {
         const run = P.startPersonal(
-          e,
+          placementEntry(e,u.startLevel),
           bank,
           supply.curriculum,
           snapshot().profile as unknown as Record<string, unknown>,
+          !!u.adjusting,
         );
-        return save({ personal: run, ui: { ...u, page: 'lesson' } });
+        return save({ personal: prepareLetters(run,e,u.startLevel), ui: { ...u, adjusting:false, page: 'lesson' } });
       }
     });
   };
@@ -563,7 +609,12 @@ export function useEntry08(
     personal: p,
     view: p ? P.personalView(p, supply.curriculum, snapshot().profile) : null,
     learner: e ? E.learnerView(e, bank) : null,
-    report: e ? E.report(e, bank) : null,
+    report: e ? E.report(placementEntry(e,u?.startLevel), bank) : null,
+    startLevel: u?.startLevel ?? (e && !u?.adjusting ? suggestedStart(e) : undefined),
+    adjusting:u?.adjusting,
+    printProbe:u?.printProbe,
+    attemptId:e?.id,
+    letters:p ? pendingLetters(p,supply.curriculum) : [],
     question: u ? E.questionnaireFor(u.answers)[0] : null,
     busy: busy || suspended,
     error,
@@ -573,9 +624,15 @@ export function useEntry08(
   };
 }
 
+function firstProbeAnswers(answers: Record<string, unknown>) {
+  if (answers.reads === 'letters' || (answers.reads === 'unknown' && answers.difficulty === 'letters'))
+    return { ...answers, reads:'letters', difficulty:'letters' };
+  return answers;
+}
+
 function instructionFor(ui: EntryUi) {
   const fixed: Partial<Record<EntryUi['page'], string>> = {
-    role: 'Кто сейчас отвечает? Взрослый о ребёнке, я о себе или ребёнок сам. Нажми подходящий вариант.',
+    role: 'Кто сейчас отвечает? Ребёнок сам, взрослый о ребёнке или я о себе. Если пока не читаешь, выбери «Начать с первых букв».',
     age: 'Выбери возраст: до восьми лет, от восьми до двенадцати, тринадцать лет и старше. Можно не указывать.',
     interests:
       'Нажми интересные картинки. Можно выбрать несколько. Затем нажми «Дальше». Можно пропустить.',
@@ -591,7 +648,7 @@ function instructionFor(ui: EntryUi) {
   return (
     fixed[ui.page] ??
     (q
-      ? `${q.text} ${q.options.map((x) => x[1]).join('. ')}`
+      ? `${q.text} ${q.id === 'reads' ? 'Пока не читаю. ' : ''}${q.options.map((x) => x[1]).join('. ')}`
       : 'Нажми подходящую кнопку.')
   );
 }

@@ -29,7 +29,7 @@ else {
     'features/lesson/LetterDisplay.tsx','features/lesson/TaskCardBody.tsx'];
   const snapshot=()=>Object.fromEntries(files.map(file=>[file,createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex')]));
   h.report.audioSourceBefore=snapshot();h.report.plan=plan;h.report.limits.push(...plan.limits);
-  const bank=JSON.parse(fs.readFileSync(path.join(root,'content/curriculum/curriculum.json'),'utf8'));
+  const bank=await h.loadBank();
   const ready=async p=>{await p.waitForFunction(()=>!document.querySelector('.free-material.is-pending, .syllable-parts-exercise[aria-busy="true"]'));await settle(p);};
   try {
     for(const {config,area} of cases) {
@@ -61,7 +61,7 @@ else {
         if(area==='letters') {
           const textGeometry=await p.evaluate(()=>{
             const output=[];
-            for(const el of document.querySelectorAll('.letter-display .reading, .letter-display p, .sound-note, .feedback span')) {
+            for(const el of document.querySelectorAll('.letter-display .reading, .letter-display p, .feedback span')) {
               if(!el.checkVisibility())continue;
               const range=document.createRange();range.selectNodeContents(el);
               const rects=[...range.getClientRects()].map(r=>({x:r.x,y:r.y,right:r.right,bottom:r.bottom}));

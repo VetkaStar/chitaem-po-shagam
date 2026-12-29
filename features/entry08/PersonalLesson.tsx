@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Mic, Pause, Square, Volume2 } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, Leaf, Mic, Pause, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { WordArt } from './WordArt';
 import ExerciseHeader from '../../components/exercise-header';
 import TaskInstruction from '../../components/task-instruction';
 import FeedbackMessage from '../../components/feedback-message';
@@ -34,17 +35,15 @@ export default function PersonalLesson({
   playingTarget,
   number = 1,
   total = 1,
-  visitUsed,
-  visitBudget,
   dispatch,
   voiceEnabled = true,
 }: PersonalLessonProps) {
   const nextRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (v.kind === 'feedback') nextRef.current?.focus({ preventScroll: true });
-  }, [v.kind, v.instanceId]);
+    if (v.kind === 'feedback' && !busy) nextRef.current?.focus({ preventScroll: true });
+  }, [v.kind, v.instanceId, busy]);
   const answer = (kind: string, payload: Record<string, unknown> = {}) =>
-    dispatch('personal_answer', { kind, ...payload });
+    dispatch('personal_answer', { kind, instanceId:v.instanceId, phase:v.phase, questionIndex:v.questionIndex, ...payload });
   const projection = v as PersonalView & {
     answerKind?: TaskPresentation['answerKind'];
     joiner?: string;
@@ -80,11 +79,16 @@ export default function PersonalLesson({
         ? 'Получилось с помощью. Продолжим!'
         : 'Верно! Получилось!'
       : v.result === 'incorrect'
-        ? 'Попробуем ещё потренироваться.'
+        ? 'Пока не получилось.'
         : v.result === 'skipped'
           ? 'Пропустили. Продолжим.'
-          : 'Продолжим заниматься.';
+          : 'Можно идти дальше.';
   const terminal = v.kind === 'pause' || v.kind === 'complete';
+  const next = v.nextTitle || v.practiceTitle;
+  const supportIndex = v.supportText ? v.text.toLowerCase().indexOf(v.supportText.toLowerCase()) : -1;
+  const supportEnd = supportIndex + (v.supportText?.length ?? 0);
+  const text = v.text.replace(/([.!?]) (?=[А-ЯЁ])/g,'$1\n');
+  const showReading = v.kind === 'task' && v.phase === 'read';
   return (
     <section
       className="entry08 personal08 lesson"
@@ -95,8 +99,10 @@ export default function PersonalLesson({
         <p className="eyebrow">Моя дорожка</p>
         <h1>{v.title}</h1>
       </header>
-      <div className="entry08-card">
-        {visitUsed !== undefined && terminal && <p className="entry08-progress">Заданий за этот подход - {visitUsed} из {visitBudget}</p>}
+      <div className="entry08-card" data-panel={v.kind} data-phase={v.phase}>
+        {terminal && <div className="personal08-symbol" aria-hidden="true">
+          {v.kind==='pause' ? <Leaf/> : <BookOpenCheck/>}
+        </div>}
         {!terminal && (
           <ExerciseHeader
             number={number}
@@ -104,17 +110,24 @@ export default function PersonalLesson({
             completed={Math.max(0, number - 1)}
           />
         )}
+        {v.kind === 'complete' && <h2>{v.summary}</h2>}
         {v.kind !== 'feedback' && <TaskInstruction
           text={v.instruction}
           sound
           speak={() => dispatch('personal_audio', { scope: 'instruction' })}
         />}
+        {v.retryPrompt && <p className="retry-prompt">{v.retryPrompt}</p>}
         {!terminal && v.text && (
-          <div className="entry08-target">
-            {projection.transformText ?? v.text}
+          <div className="personal08-model">
+            <div className="entry08-target" data-long={v.text.length>15}>
+              {supportIndex < 0 ? text :
+                <>{text.slice(0,supportIndex)}<mark>{text.slice(supportIndex,supportEnd)}</mark>{text.slice(supportEnd)}</>}
+            </div>
+            {v.illustration && <WordArt word={v.illustration}/>}
           </div>
         )}
-        {v.hint && <p className="personal08-hint">{v.hint}</p>}
+        {v.explanation && <p className="model-meaning">{v.explanation}</p>}
+        {v.kind==='feedback' && v.canRetry && v.hint && <p className="personal08-hint">{v.hint}</p>}
         {v.kind === 'feedback' ? (
           <>
             <FeedbackMessage
@@ -128,11 +141,16 @@ export default function PersonalLesson({
                 Прочитать самостоятельно
               </button>
             )}
-            <NextExerciseButton
+            {v.canRetry ? <div className="entry08-actions">
+              <button ref={nextRef} className="primary" disabled={busy} onClick={()=>dispatch('personal_retry')}>
+                <RotateCcw size={18}/> Попробовать ещё раз
+              </button>
+              <button disabled={busy} onClick={()=>dispatch('personal_next')}>Пропустить</button>
+            </div> : <NextExerciseButton
               buttonRef={nextRef}
               disabled={busy}
               onNext={() => dispatch('personal_next')}
-            />
+            />}
           </>
         ) : v.kind === 'pause' ? (
           <div className="entry08-actions">
@@ -146,23 +164,28 @@ export default function PersonalLesson({
             <button onClick={() => dispatch('personal_finish')}>
               К тренажёрам
             </button>
+            <button disabled={busy} onClick={()=>dispatch('personal_change_level')}>Выбрать другой уровень</button>
           </div>
         ) : v.kind === 'complete' ? (
-          <div className="entry08-actions">
-            {v.nextBlockedReason && <p role="status">{v.nextBlockedReason}</p>}
-            {v.nextTitle && <>
-              <p>Следующий шаг - {v.nextTitle}. Можно ещё потренироваться здесь.</p>
-              <button className="primary" disabled={busy} onClick={() => dispatch('personal_advance')}>
-                Попробовать следующий шаг
+          <div className="entry08-actions personal08-result">
+            {v.retryExample && <button className="primary" disabled={busy} onClick={()=>dispatch('personal_repeat')}>
+              <RotateCcw size={18}/> Повторить пример</button>}
+            {next &&
+              <button className="primary" disabled={busy} onClick={() => dispatch(v.nextTitle ? 'personal_advance' : 'personal_practice')}>
+                Попробовать следующий шаг <ArrowRight size={18}/>
               </button>
-            </>}
+            }
             <button
-              className={v.nextTitle ? undefined : 'primary'}
+              className={next || v.retryExample ? undefined : 'primary'}
               disabled={busy}
               onClick={() => dispatch('personal_continue')}
             >
-              Продолжить на этом уровне
+              {v.finished?'Ещё один рассказ':'Продолжить на этом уровне'}
             </button>
+            {!v.nextTitle && !v.finished && <p className="practice-note">
+              Чтение вслух проверяется отдельно. Можно читать в микрофон или со взрослым.
+            </p>}
+            <button disabled={busy} onClick={()=>dispatch('personal_change_level')}>Выбрать другой уровень</button>
             <button onClick={() => dispatch('personal_finish')}>
               {v.nextBlockedReason ? 'К тренажёрам для подготовки' : 'К тренажёрам'}
             </button>
@@ -196,8 +219,8 @@ export default function PersonalLesson({
                 Продолжить
               </button>
             )}
-            {v.kind === 'task' && v.phase === 'read' && (
-              <div className="entry08-actions">
+            {showReading && (
+              <div className="entry08-actions personal08-reading">
                 <details className="adult-check">
                   <summary>Подтверждение взрослого</summary>
                   <p>Отмечайте результат только если вы сами слышали, как ребёнок прочитал всё задание. Выбор ответа на экране не подтверждает чтение.</p>
@@ -226,15 +249,10 @@ export default function PersonalLesson({
                         : 'Ответить голосом'}
                   </button>
                 )}
-                <button disabled={busy} onClick={() => answer('unassessed')}>
-                  Продолжить без оценки чтения
+                <button className={voiceEnabled ? undefined : 'primary'} disabled={busy} onClick={() => answer('unassessed')}>
+                  {v.questionCount ? 'К вопросу' : 'Дальше без проверки'} <ArrowRight size={18}/>
                 </button>
               </div>
-            )}
-            {!voiceEnabled && (
-              <button className="entry08-listen" disabled={busy} onClick={() => dispatch('personal_enable_voice')}>
-                <Mic size={18} /> Включить ответы голосом
-              </button>
             )}
             {v.phase === 'question' && (
               <div className="entry08-choices">
@@ -273,6 +291,7 @@ export default function PersonalLesson({
                 compactControls
                 compactAudio
                 submitLabel="Проверить · Enter"
+                compositionPlaceholder={v.text.length === 2 ? 'Собери слог' : 'Собери слово'}
                 onSubmit={async (response) =>
                   answer(v.taskKind ?? 'unassessed', {
                     ...response,
@@ -286,6 +305,12 @@ export default function PersonalLesson({
               />
             )}
             <div className="entry08-actions personal08-footer">
+              {v.hint && <p role="status" className="personal08-hint">{v.hint}</p>}
+              {!voiceEnabled && (showReading || v.kind === 'info') && (
+                <button disabled={busy} onClick={() => dispatch('personal_enable_voice')}>
+                  <Mic size={18} /> Включить ответы голосом
+                </button>
+              )}
               {v.canRequestHint && <button disabled={busy} onClick={() => answer('help')}>
                 Подсказка
               </button>}

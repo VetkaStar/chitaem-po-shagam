@@ -1,8 +1,10 @@
 'use client';
 
 import TaskCardBody from '@/features/lesson/TaskCardBody';
+import { focusTaskControl } from '../lesson/task-focus';
 import { browserStorage } from '../../lib/progress/profile-storage';
 import RetainedTextFrame, { TextSaveNoticeContext } from './RetainedTextFrame';
+import { RetryGroup } from '../free-practice/retry-group';
 import TextReadingViewport from './TextReadingViewport';
 import TextDisplayControls from '../lesson/TextDisplayControls';
 import { illustrationSources } from '@/content/illustration-sources';
@@ -26,7 +28,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { BookOpen, Mic, MessageCircle, Keyboard, Volume2, RotateCcw } from 'lucide-react';
+import { BookOpen, Mic, MessageCircle, Keyboard, Volume2, RotateCcw, Image as PictureIcon, X } from 'lucide-react';
 import type { ReadingText } from '@/content/reading-library';
 import type { LessonModel } from '../lesson/use-lesson';
 import { shuffled } from '@/lib/session';
@@ -49,10 +51,13 @@ import AdditionalQuestions, {
   useAdditionalQuestions,
 } from './AdditionalQuestions';
 import AnswerSettings from '../answers/AnswerSettings';
-type Mode = 'read' | 'questions' | 'write';
+import {readOptions,type TextMode as Mode,type TextStep} from './text-progress';
+import { textDestination, topicNames } from '../../lib/topics';
 export default function TextExercise({
   micSession,
   roundAwards,
+  initialStep, initialMode, onCheckpoint, onModeChange,
+  seriesEnd, allFinished, onRepeatSeries, onNextTopic,
   textPicker,
   item,
   model,
@@ -65,6 +70,14 @@ export default function TextExercise({
 }: {
   micSession?: { current: boolean };
   roundAwards?: { current: Set<string> };
+  initialStep?: TextStep;
+  initialMode?: Mode;
+  onCheckpoint?: (value:TextStep)=>void;
+  onModeChange?: (mode:Mode)=>TextStep | undefined;
+  seriesEnd?: boolean;
+  allFinished?: boolean;
+  onRepeatSeries?: ()=>void;
+  onNextTopic?: ()=>void;
   textPicker?: ReactNode;
   item: ReadingText;
   model: LessonModel;
@@ -76,6 +89,7 @@ export default function TextExercise({
   completedTasks?: number;
 }) {
   const [noticeTarget, setNoticeTarget] = useState<HTMLDivElement | null>(null);
+  const saveRetries = useRef(new Set<() => void>());
   const allMaterialReady = useSyncExternalStore(
     subscribeMaterialReady,
     freeMaterialReady,
@@ -89,9 +103,9 @@ export default function TextExercise({
     if (freeMaterialReady()) model.speak(text);
   }
   useIllustrationPreload(textIllustrations[item.id], item.lineIllustrations);
-  const [mode, setMode] = useState<Mode>('read'),
-    [ask, setAsk] = useState(false),
-    [loaded, setLoaded] = useState(false);
+  const [optionsAtStart]=useState(readOptions);
+  const [mode, setMode] = useState<Mode>(initialMode ?? optionsAtStart.mode),
+    [ask, setAsk] = useState(optionsAtStart.ask);
   const [preparationOpen, setPreparationOpen] = useState(false);
   const preparationTexts = preparationOpen && item.preparation
     ? [
@@ -106,11 +120,11 @@ export default function TextExercise({
   const additional = useAdditionalQuestions(item.kind, model.settings.unit);
   const showingAdditional =
     mode === 'questions' && additional.available && additional.selected;
-  const [line, setLine] = useState(0),
-    [accepted, setAccepted] = useState(false),
-    [question, setQuestion] = useState(false),
-    [done, setDone] = useState(false);
-  const [answer, setAnswer] = useState(''),
+  const [line, setLine] = useState(initialStep?.line ?? 0),
+    [accepted, setAccepted] = useState(initialStep?.accepted ?? false),
+    [question, setQuestion] = useState(initialStep?.question ?? false),
+    [done, setDone] = useState(initialStep?.done ?? false);
+  const [answer, setAnswer] = useState(mode === 'write' && initialStep?.accepted ? item.lines[initialStep.line] : ''),
     [attempts, setAttempts] = useState(0),
     [message, setMessage] = useState(''),
     [mic, setMicState] = useState(micSession?.current ?? false);
@@ -124,7 +138,7 @@ export default function TextExercise({
   const [readStart, setReadStart] = useState(0);
   const [authorizedTarget, setAuthorizedTarget] = useState('');
   const targetKey = item.id + ':' + mode + ':' + line;
-  const [readLines, setReadLines] = useState<number[]>([]);
+  const [readLines, setReadLines] = useState<number[]>(initialStep?.readLines ?? []);
   const covered = useRef(new Set<number>());
   const [selectionEpoch, setSelectionEpoch] = useState(0);
   const [hint, setHint] =
@@ -141,27 +155,18 @@ export default function TextExercise({
         : [],
   });
   const options = useMemo(() => shuffled(item.options), [item]);
+  const saveStep=useEffectEvent((value:TextStep)=>onCheckpoint?.(value));
+  useEffect(()=>{
+    saveStep({line,accepted,question,done,readLines});
+  },[mode,line,accepted,question,done,readLines]);
   useEffect(() => {
     try {
-      const saved = JSON.parse(
-        browserStorage.getItem('reading-text-options-v1') || '{}',
+      browserStorage.setItem(
+        'reading-text-options-v1',
+        JSON.stringify({ mode, ask }),
       );
-      if (['read', 'questions', 'write'].includes(saved.mode))
-        setMode(saved.mode);
-      setAsk(saved.ask === true);
     } catch {}
-    setLoaded(true);
-  }, []);
-  useEffect(() => {
-    if (loaded) {
-      try {
-        browserStorage.setItem(
-          'reading-text-options-v1',
-          JSON.stringify({ mode, ask }),
-        );
-      } catch {}
-    }
-  }, [mode, ask, loaded]);
+  }, [mode, ask]);
   const hide = useEffectEvent(() => {
     if (document.hidden) setMic(false);
   });
@@ -193,7 +198,7 @@ export default function TextExercise({
   const questionHint =
     !done && message.startsWith('Давай найдём ответ в тексте. ');
   const exposure = useFreeExposure(
-    loaded && !showingAdditional
+    !showingAdditional
       ? {
           texts: [
             item.title,
@@ -216,7 +221,6 @@ export default function TextExercise({
     item.lines[line].slice(readStart),
     readStart + ':' + selectionEpoch + ':' + item.id + ':' + mode + ':' + line,
     authorizedTarget === targetKey &&
-      loaded &&
       mic &&
       !preparationOpen &&
       mode === 'read' &&
@@ -271,7 +275,7 @@ export default function TextExercise({
         },
   );
   const ready =
-    !showingAdditional && exposure.ready && helpExposure.ready && loaded;
+    !showingAdditional && exposure.ready && helpExposure.ready;
   // On short phones, reveal newly requested help inside the card only.
   useLayoutEffect(() => {
     if (!ready) return;
@@ -279,11 +283,13 @@ export default function TextExercise({
     if (!body || body.scrollHeight <= body.clientHeight) return;
     body.scrollTop = pictureOpen || message ? body.scrollHeight : 0;
   }, [noticeTarget, ready, pictureOpen, message, mode]);
+  const canAnswer = !preparationOpen && allMaterialReady && ready &&
+    (showQuestion || authorizedTarget === targetKey);
   useEffect(() => {
-    if (!ready) return;
-    if (accepted) nextButton.current?.focus({ preventScroll: true });
-    else if (mode === 'write') input.current?.focus({ preventScroll: true });
-  }, [ready, accepted, mode, line]);
+    if (!canAnswer) return;
+    if (accepted) focusTaskControl(nextButton.current);
+    else if (mode === 'write') focusTaskControl(input.current);
+  }, [canAnswer, accepted, mode, line]);
   useEffect(() => {
     if (preparationOpen || !ready || !allMaterialReady || authorizedTarget !== targetKey) return;
     const start = letterOffset(item.lines[line], readStart);
@@ -383,15 +389,19 @@ export default function TextExercise({
     setMic(false);
     setPreparationOpen(false);
     additional.setSelected(false);
+    // Keep the text viewport mounted. Switching mode must not replace a
+    // recorded passage with a blank loading card or discard a first keypress.
+    const saved = onModeChange?.(value);
     setMode(value);
-    setLine(0);
+    setLine(saved?.line ?? 0);
     setReadStart(0);
-    setReadLines([]);
+    setReadLines(saved?.readLines ?? []);
+    setSelectionEpoch(n=>n+1);
     covered.current.clear();
-    setAccepted(false);
-    setQuestion(false);
-    setDone(false);
-    setAnswer('');
+    setAccepted(saved?.accepted ?? false);
+    setQuestion(saved?.question ?? false);
+    setDone(saved?.done ?? false);
+    setAnswer(value === 'write' && saved?.accepted ? item.lines[saved.line] : '');
     setAttempts(0);
     setHint(undefined);
     setMessage('');
@@ -457,6 +467,7 @@ export default function TextExercise({
     />
   );
   return (
+    <RetryGroup.Provider value={saveRetries.current}>
     <TextSaveNoticeContext.Provider value={noticeTarget}>
       <RetainedTextFrame
         ready={showingAdditional || ready}
@@ -650,6 +661,7 @@ export default function TextExercise({
               number={taskNumber}
               total={taskTotal}
               completed={completedTasks}
+              label={done && seriesEnd?'Серия пройдена':undefined}
             />
             <TaskCardBody
               className="task-card-body text-task-body"
@@ -658,6 +670,9 @@ export default function TextExercise({
               {questionSource}
               <div className="task-card-material" hidden={done}>
                 <div className="text-title-row">
+                  {showQuestion && !pictureOpen && (
+                    <div className="text-save-slot" ref={setNoticeTarget} />
+                  )}
                   <h2 className="spoken-heading">
                     {model.settings.sound && (
                       <button
@@ -682,6 +697,8 @@ export default function TextExercise({
                       }
                     >
                       <summary
+                        aria-label={pictureOpen ? 'Скрыть картинку к тексту' : 'Показать картинку к тексту'}
+                        title={pictureOpen ? 'Скрыть картинку к тексту' : 'Показать картинку к тексту'}
                         onClick={(event) => {
                           if (
                             !model.settings.motion ||
@@ -704,7 +721,10 @@ export default function TextExercise({
                           };
                           void transition.finished.then(cleanup, cleanup);
                         }}
-                      >Показать картинку к тексту</summary>
+                      >
+                        {pictureOpen ? <X aria-hidden="true" size={18} /> : <PictureIcon aria-hidden="true" size={18} />}
+                        <span>{pictureOpen ? 'Скрыть картинку' : 'Показать картинку к тексту'}</span>
+                      </summary>
                       {pictureOpen && (
                         <RetainedTextFrame
                           key={`${item.id}:${line}`}
@@ -750,7 +770,9 @@ export default function TextExercise({
                       {mode === 'write' ? 'Перепиши строку' : 'Прочитай вслух'}
                     </p>
                   )}
-                  <div className="text-save-slot" ref={setNoticeTarget} />
+                  {(!showQuestion || pictureOpen) && (
+                    <div className="text-save-slot" ref={setNoticeTarget} />
+                  )}
                 </div>
                 <TextReadingViewport
                   key={item.id}
@@ -861,12 +883,7 @@ export default function TextExercise({
                 )}
                 <div
                   className="text-task-controls"
-                  inert={
-                    preparationOpen ||
-                    !allMaterialReady ||
-                    !ready ||
-                    (!showQuestion && authorizedTarget !== targetKey)
-                  }
+                  inert={!canAnswer}
                 >
                   {!done && showQuestion ? (
                     <>
@@ -880,8 +897,6 @@ export default function TextExercise({
                           </button>
                         )}
                         <span>
-                          {item.questionDelivery === 'adult-or-audio' &&
-                            'Взрослый/диктор: '}
                           {item.question}
                         </span>
                       </h3>
@@ -899,6 +914,7 @@ export default function TextExercise({
                             )}
                             <button
                               onClick={() => {
+                                if (!canAnswer || !freeMaterialReady()) return;
                                 if (option === item.answer) finish();
                                 else
                                   setMessage(
@@ -986,7 +1002,7 @@ export default function TextExercise({
                                 ref={input}
                                 rows={3}
                                 value={answer}
-                                disabled={accepted}
+                                disabled={accepted || !canAnswer}
                                 onChange={(e) => {
                                   setAnswer(e.target.value);
                                   setHint(undefined);
@@ -1078,8 +1094,13 @@ export default function TextExercise({
               {done && (
                 <div className="completion text-success" role="status">
                   <CompletionCelebration motion={model.settings.motion} />
-                  <h2>Задание выполнено!</h2>
-                  <p>{item.title}</p>
+                  <h2>{seriesEnd ? 'Серия пройдена!' : 'Задание выполнено!'}</h2>
+                  <p>{seriesEnd
+                    ? (allFinished ? 'Все тексты темы пройдены в этом режиме.' : 'В этой теме остались ещё тексты.')
+                    : item.title}</p>
+                  {seriesEnd && <button className="text-button series-more" onClick={allFinished ? onRepeatSeries : onNext}>
+                    {allFinished ? 'Пройти тему заново' : 'Ещё тексты этой темы'}
+                  </button>}
                 </div>
               )}
               {!done &&
@@ -1105,12 +1126,16 @@ export default function TextExercise({
                 <RotateCcw size={16} />
                 Повторить задание
               </button>
-              {!done && (
+              {!done && !allFinished && (
                 <button className="text-button" onClick={onBack}>
                   Пропустить →
                 </button>
               )}
-              {done && (
+              {done && seriesEnd && <button
+                className="primary task-card-primary"
+                onClick={onNextTopic}
+              >{topicNames[model.settings.unit+1] ? 'Следующая тема' : textDestination(item.kind).label} →</button>}
+              {done && !seriesEnd && (
                 <button
                   className="primary task-card-primary"
                   onClick={onNext ?? onBack}
@@ -1137,5 +1162,6 @@ export default function TextExercise({
         )}
       </RetainedTextFrame>
     </TextSaveNoticeContext.Provider>
+    </RetryGroup.Provider>
   );
 }

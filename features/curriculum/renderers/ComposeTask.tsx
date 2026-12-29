@@ -53,14 +53,14 @@ export function ComposeTask({
             disabled={busy || !ids.length}
             onClick={() => setIds((current) => current.slice(0, -1))}
           >
-            Убрать последнюю часть
+            {compactControls ? 'Убрать часть' : 'Убрать последнюю часть'}
           </button>
           <button
             type="button"
             disabled={busy || !ids.length}
             onClick={() => setIds([])}
           >
-            Начать заново
+            {compactControls ? 'Сначала' : 'Начать заново'}
           </button>
         </div>
       </fieldset>

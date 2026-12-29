@@ -11,6 +11,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import TopicBar from '../../components/topic-bar';
 import { topicNames } from '../../lib/topics';
+import { browserStorage } from '../../lib/progress/profile-storage';
 import { loadBundledSupply } from '../../lib/curriculum/bundled';
 import type { Mode } from '../../lib/curriculum/contracts';
 import LessonWorkspace from '../lesson/LessonWorkspace';
@@ -41,7 +42,15 @@ export default function TrainerWorkspace({
   section: TrainerSection;
   trainer: TrainerLink;
 }) {
-  const [mode, setMode] = useState(trainer.modes?.[0].id ?? 'read');
+  const modeKey = 'reading-trainer-mode:' + trainer.id;
+  const [mode, setMode] = useState(() => {
+    const first = trainer.modes?.[0].id ?? 'read';
+    try {
+      const saved = browserStorage.getItem(modeKey);
+      if (saved && (trainer.modes ? trainer.modes.some(m => m.id === saved) : Object.hasOwn(trainerModeLabels,saved))) return saved;
+    } catch { /* Continue without a saved tab. */ }
+    return first;
+  });
   const [presentationModes, setPresentationModes] = useState<Mode[]>(['read']);
   const [busy, setBusy] = useState(false);
   const unit = model.settings.unit;
@@ -84,9 +93,11 @@ export default function TrainerWorkspace({
           caption={`Тема ${unit + 1} из ${topicNames.length}`}
           unit={unit}
           current={topicNames[unit]}
-          nextLabel={topicNames[(unit + 1) % topicNames.length]}
+          nextLabel={topicNames[unit + 1] ?? 'К разделу'}
+          nextTitle={unit === topicNames.length - 1 ? 'Перейти' : undefined}
+          nextShort={unit === topicNames.length - 1 ? 'К разделу' : undefined}
           onPrevious={unit > 0 ? () => select(unit - 1) : undefined}
-          onNext={() => select((unit + 1) % topicNames.length)}
+          onNext={() => unit === topicNames.length - 1 ? onExit() : select(unit + 1)}
           onSelect={select}
           onSpeak={() => model.speak(topicNames[unit])}
         />
@@ -98,6 +109,7 @@ export default function TrainerWorkspace({
             onValueChange={(value) => {
               if (busy || value === mode) return;
               model.stop();
+              try { browserStorage.setItem(modeKey,value); } catch { /* Tab works in memory. */ }
               setMode(value);
             }}
           >

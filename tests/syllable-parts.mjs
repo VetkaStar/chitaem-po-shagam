@@ -81,7 +81,7 @@ async function test(name, fn) {
   console.log('PASS ' + name);
   passed++;
 }
-await test('both modes contain only authored syllables within all thirteen topic alphabets', () => {
+await test('both modes contain only authored syllables within all current topic alphabets', () => {
   for (const kind of ['compose', 'find_part']) {
     const candidates = trainerItems(supply, kind, 'syllables');
     assert.ok(candidates.length > 0, kind);
@@ -111,7 +111,7 @@ await test('switching modes and reopening preserves each exact unfinished instan
   const { controller, store } = await setup();
   const saved = [];
   for (const kind of ['compose', 'find_part']) {
-    const routeId = await openSyllableParts(controller, supply, kind, 12, 3);
+    const routeId = await openSyllableParts(controller, supply, kind, levels.length - 1, 3);
     const state = controller.snapshot();
     assert.ok(routeId.startsWith(`syllable-parts:${kind}:12:`));
     assert.ok(
@@ -127,7 +127,7 @@ await test('switching modes and reopening preserves each exact unfinished instan
   const reopened = await CurriculumController.open(supply, store, legacy);
   for (const savedRoute of saved.reverse()) {
     assert.equal(
-      await openSyllableParts(reopened, supply, savedRoute.kind, 12, 8),
+      await openSyllableParts(reopened, supply, savedRoute.kind, levels.length - 1, 8),
       savedRoute.routeId,
     );
     assert.equal(
@@ -142,7 +142,7 @@ await test('switching modes and reopening preserves each exact unfinished instan
 });
 await test('legacy eligible syllable route resumes while a newer word route stays preserved', async () => {
   const { controller, store } = await setup();
-  const syllables = syllablePartsItems(supply, 'compose', 12).slice(0, 3);
+  const syllables = syllablePartsItems(supply, 'compose', levels.length - 1).slice(0, 3);
   const oldRoute = createTrainerRoute(
     'compose',
     syllables.map((task) => task.id),
@@ -165,7 +165,7 @@ await test('legacy eligible syllable route resumes while a newer word route stay
   await controller.leaveSession();
   const reopened = await CurriculumController.open(supply, store, legacy);
   assert.equal(
-    await openSyllableParts(reopened, supply, 'compose', 12, 5),
+    await openSyllableParts(reopened, supply, 'compose', levels.length - 1, 5),
     oldRoute.routeId,
   );
   assert.equal(
@@ -179,7 +179,7 @@ await test('legacy eligible syllable route resumes while a newer word route stay
 });
 await test('topic switching cannot resume a route outside the selected alphabet', async () => {
   const { controller } = await setup();
-  const high = await openSyllableParts(controller, supply, 'compose', 12, 8);
+  const high = await openSyllableParts(controller, supply, 'compose', levels.length - 1, 8);
   const oldSteps = structuredClone(
     controller.snapshot().customRoutes[high].steps,
   );
@@ -198,7 +198,7 @@ await test('topic switching cannot resume a route outside the selected alphabet'
 });
 await test('eight-task route crosses visit budget and completes all eight tasks once', async () => {
   const { controller } = await setup();
-  const routeId = await openSyllableParts(controller, supply, 'compose', 12, 8);
+  const routeId = await openSyllableParts(controller, supply, 'compose', levels.length - 1, 8);
   assert.equal(controller.snapshot().customRoutes[routeId].steps.length, 8);
   const instanceIds = new Set();
   for (let position = 0; position < 8; position++) {
@@ -217,19 +217,19 @@ await test('eight-task route crosses visit budget and completes all eight tasks 
   assert.equal(controller.snapshot().customRoutes[routeId].position, 8);
   assert.equal(controller.snapshot().profile.activeInstance, null);
   assert.notEqual(
-    await openSyllableParts(controller, supply, 'compose', 12, 8),
+    await openSyllableParts(controller, supply, 'compose', levels.length - 1, 8),
     routeId,
   );
 });
 await test('completed latest route does not resurrect an older unfinished route', async () => {
   const { controller, store } = await setup();
-  const older = await openSyllableParts(controller, supply, 'compose', 12, 5);
+  const older = await openSyllableParts(controller, supply, 'compose', levels.length - 1, 5);
   const oldInstance = controller.snapshot().profile.activeInstance.instanceId;
   const latest = await openSyllableParts(
     controller,
     supply,
     'compose',
-    12,
+    levels.length - 1,
     3,
     true,
   );
@@ -244,7 +244,7 @@ await test('completed latest route does not resurrect an older unfinished route'
   }
   assert.equal(controller.snapshot().customRoutes[latest].position, 3);
   const reopened = await CurriculumController.open(supply, store, legacy);
-  const fresh = await openSyllableParts(reopened, supply, 'compose', 12, 3);
+  const fresh = await openSyllableParts(reopened, supply, 'compose', levels.length - 1, 3);
   assert.notEqual(fresh, older);
   assert.notEqual(fresh, latest);
   assert.equal(reopened.snapshot().customRoutes[older].position, 0);
@@ -256,7 +256,7 @@ await test('completed latest route does not resurrect an older unfinished route'
 });
 await test('failed persistence neither advances nor fabricates a receipt', async () => {
   const { controller, store } = await setup();
-  await openSyllableParts(controller, supply, 'compose', 12, 3);
+  await openSyllableParts(controller, supply, 'compose', levels.length - 1, 3);
   const before = controller.snapshot();
   store.fail = true;
   await assert.rejects(
@@ -271,6 +271,8 @@ await test('failed persistence neither advances nor fabricates a receipt', async
 });
 await test('all new trainer kinds launch only section, topic and mode eligible material', async () => {
   const combinations = [
+    ['compose', 'syllables'],
+    ['find_part', 'syllables'],
     ['compose', 'words'],
     ['find_part', 'words'],
     ['boundary', 'words'],
@@ -281,22 +283,28 @@ await test('all new trainer kinds launch only section, topic and mode eligible m
   ];
   for (const [kind, section] of combinations) {
     for (let unit = 0; unit < levels.length; unit++) {
-      for (const task of lessonTrainerItems(supply, kind, section, unit)) {
-        const text =
-          task.requiredLetters +
-          task.learnerText +
-          task.options.map((option) => option.text).join('');
-        assert.ok(
-          [...text.toUpperCase()].every(
-            (char) =>
-              !/[А-ЯЁ]/u.test(char) || levels[unit].letters.includes(char),
-          ),
-          `${kind}/${section}/${unit}: ${task.id}`,
-        );
+      const modes = kind === 'read_meaning' ? ['read', 'listen', 'shared'] : ['read'];
+      for (const mode of modes) {
+        const cards = lessonTrainerItems(supply, kind, section, unit, mode);
+        assert.ok(cards.length, `${kind}/${section}/${unit}/${mode}: empty lesson`);
+        for (const task of cards) {
+          const text =
+            task.requiredLetters +
+            task.learnerText +
+            (task.resultText ?? '') +
+            task.options.map((option) => option.text).join('');
+          assert.ok(
+            [...text.toUpperCase()].every(
+              (char) =>
+                !/[А-ЯЁ]/u.test(char) || levels[unit].letters.includes(char),
+            ),
+            `${kind}/${section}/${unit}: ${task.id}`,
+          );
+        }
       }
     }
     const { controller } = await setup();
-    const pool = lessonTrainerItems(supply, kind, section, 12);
+    const pool = lessonTrainerItems(supply, kind, section, levels.length - 1);
     assert.ok(pool.length > 0, `${kind}/${section} has authored material`);
     const ids = new Set(pool.map((task) => task.id));
     const routeId = await openTrainerLesson(
@@ -304,7 +312,7 @@ await test('all new trainer kinds launch only section, topic and mode eligible m
       supply,
       kind,
       section,
-      12,
+      levels.length - 1,
       8,
     );
     const route = controller.snapshot().customRoutes[routeId];
@@ -337,7 +345,7 @@ await test('find-part sections and comprehension modes preserve distinct instanc
       supply,
       kind,
       section,
-      12,
+      levels.length - 1,
       3,
       false,
       mode,
@@ -368,7 +376,7 @@ await test('find-part sections and comprehension modes preserve distinct instanc
         supply,
         entry.kind,
         entry.section,
-        12,
+        levels.length - 1,
         8,
         false,
         entry.mode,
@@ -383,7 +391,7 @@ await test('find-part sections and comprehension modes preserve distinct instanc
 });
 await test('unsupported empty pools do not replace or mutate a saved active lesson', async () => {
   const { controller } = await setup();
-  await openTrainerLesson(controller, supply, 'compose', 'words', 12, 3);
+  await openTrainerLesson(controller, supply, 'compose', 'words', levels.length - 1, 3);
   const before = controller.snapshot();
   assert.equal(lessonTrainerItems(supply, 'compose', 'stories', 0).length, 0);
   assert.equal(

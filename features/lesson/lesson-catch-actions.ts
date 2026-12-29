@@ -9,6 +9,7 @@ export type FlyCard = {
   text: string;
   caught: boolean;
   incoming?: boolean;
+  missed?: boolean;
 };
 
 /** All lanes draw from the same deck. Take the next unused card even when
@@ -90,7 +91,7 @@ export function createCatchHandler(context: {
     if (!answer.trim() || paused || rest || done) return;
     const card = flyCards.find(
       (c) =>
-        !c.caught && !caughtIds.current.has(c.id) && checkTyped(answer, c.text),
+        !c.caught && !c.missed && !caughtIds.current.has(c.id) && checkTyped(answer, c.text),
     );
     if (!card) {
       setFlyInputStatus('Такой карточки нет. Посмотри на дорожки.');

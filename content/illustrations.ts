@@ -27,7 +27,34 @@ const bankIllustrations = Object.fromEntries(
   Object.entries<WordPictures>(bankPictures).map(([id, word]) => [id, wordPictures(word)]),
 ) as Record<keyof typeof bankPictures, ReturnType<typeof wordPictures>>;
 
+function lessonImage(target: string, file: string, alt: string) {
+  const picture = { src: 'illustrations/lessons-v1/' + file + '.webp', width: 480, height: 480, alt };
+  return { target, variants: { main: picture, alternate: picture, context: picture } };
+}
+const lessonIllustrations = {
+  'lesson-call': lessonImage('ау', 'call', 'Девочка в лесу сложила ладони рупором и зовёт друзей.'),
+  'lesson-moss': lessonImage('мох', 'moss', 'Кочка мягкого зелёного мха.'),
+  'lesson-catfish': lessonImage('сомы', 'catfish', 'Два усатых сома.'),
+  'lesson-wasps': lessonImage('осы', 'wasps', 'Две полосатые осы.'),
+  'lesson-yogurt': lessonImage('йогурт', 'yogurt', 'Клубничный йогурт с ложкой.'),
+  'lesson-pike': lessonImage('щука', 'pike', 'Длинная пятнистая щука.'),
+  'lesson-entrance': lessonImage('подъезд', 'entrance', 'Ступеньки у двери в подъезд дома.'),
+  'lesson-globe': lessonImage('мир', 'globe', 'Наша планета Земля.'),
+  'lesson-noses': lessonImage('носы', 'noses', 'Дети показывают на свои носы.'),
+  'lesson-scratch': lessonImage('рана', 'scratch', 'Маленькая ранка на колене и пластырь.'),
+  'lesson-alone': lessonImage('сама', 'alone', 'Девочка сама завязывает шнурки.'),
+  'lesson-girl': lessonImage('она', 'girl', 'Улыбающаяся девочка.'),
+  'lesson-tight': lessonImage('малы', 'tight', 'Ноги не помещаются в маленькие туфли.'),
+  'lesson-small': lessonImage('мала', 'small', 'Шапка мала мальчику.'),
+  'lesson-few': lessonImage('мало', 'few', 'На большой тарелке всего три горошины.'),
+};
+export const pictureExamples: Record<string, string> = {
+  МУ: 'Корова мычит «му-у».', АУ: 'Ау! Я здесь!', САМА: 'Я сама завяжу шнурки.',
+  ОНА: 'Она улыбается.', МАЛЫ: 'Туфли малы.', МАЛА: 'Шапка мала.', МАЛО: 'Горошин мало.',
+  МИР: 'Наш мир — планета Земля.', РАНА: 'На коленке рана.',
+};
 export const illustrations = {
+  ...lessonIllustrations,
   ...nextIllustrations,
   ...pilotIllustrations,
   ...bankIllustrations,
@@ -1511,6 +1538,10 @@ export const wordIllustrations: Record<string, IllustrationId> = {
   ...nextWordIllustrations,
   ...pilotWordIllustrations,
   ...bankWordIllustrations,
+  АУ: 'lesson-call', МУ: 'word-106', МОХ: 'lesson-moss', СОМЫ: 'lesson-catfish', ОСЫ: 'lesson-wasps',
+  ЙОГУРТ: 'lesson-yogurt', ЩУКА: 'lesson-pike', ПОДЪЕЗД: 'lesson-entrance', МИР: 'lesson-globe',
+  ЭКРАН: 'word-57', НОСЫ: 'lesson-noses', РАНА: 'lesson-scratch', САМА: 'lesson-alone',
+  ОНА: 'lesson-girl', МАЛЫ: 'lesson-tight', МАЛА: 'lesson-small', МАЛО: 'lesson-few',
   ВОДА: 'word-23',
   СОМ: 'word-24',
   ШАР: 'word-25',

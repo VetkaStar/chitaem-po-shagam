@@ -1,3 +1,4 @@
+import { appBank } from './app-bank.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +15,8 @@ fs.mkdirSync(output, { recursive: true });
 const server = await createServer({ configFile: path.join(root, 'vite.pages.config.ts'),
   server: { host: '127.0.0.1', port: 0, hmr: false, forwardConsole: false }, logLevel: 'error' });
 await server.listen();
+const bank = await appBank(server);
 const base = `http://127.0.0.1:${server.httpServer.address().port}`;
-const bank = JSON.parse(fs.readFileSync(path.join(root, 'content/curriculum/curriculum.json'), 'utf8'));
 const errors = [], cases = [];
 let browser;
 async function seed(page, settings = {}) {
@@ -77,9 +78,8 @@ try {
   const nextY = await page.locator('.task-card-actions').evaluate((el) => el.getBoundingClientRect().y);
   assert(Math.abs(y - nextY) < 2, `hint moved actions by ${nextY - y}`);
   await page.getByRole('tab', {name: 'Отвечаю', exact: true}).click();
-  await page.locator('.empty-topic').waitFor();
-  await page.locator('.empty-topic button').first().click();
   await page.locator('.answer-exercise').waitFor();
+  assert.equal(await page.locator('.empty-topic').count(),0,'The first topic now has its own questions.');
   const before = await state(page), task = bank.items[before.profile.activeInstance.itemId];
   const wrong = task.options.find((option) => !task.answer.correctOptionIds.includes(option.id));
   await page.getByRole('button', {name: wrong.text, exact: true}).click();
@@ -96,7 +96,7 @@ try {
   await page.locator('.session-results').waitFor();
   assert.match(await page.locator('.session-results').innerText(), /Выполнено: 0/);
   assert.equal(await page.getByText('Все задания пройдены', {exact: true}).count(), 0);
-  cases.push({ name: 'history-back-forward, stable-hint, empty-topic, wrong-answer-retry, skipped-summary' });
+  cases.push({ name: 'history-back-forward, stable-hint, first-topic-answers, wrong-answer-retry, skipped-summary' });
   await home(page);
   await page.getByRole('button', {name: 'Учебные программы', exact: true}).click();
   await page.getByRole('heading', {name: 'Выбери свой путь'}).waitFor();
@@ -131,7 +131,7 @@ try {
         await p.locator('.app-nav-account').getByRole('button', {name:'Мой кабинет',exact:true}).click();
       } else await p.locator('.app-bar').getByRole('button', {name:'Мой кабинет',exact:true}).click();
       await p.getByRole('heading', {name:'Ревизия, это твоё место'}).waitFor();
-      assert.match(await p.locator('.star-total').innerText(), /3 звезды/);
+      assert.match(await p.locator('.cabinet .home-greeting .pill').innerText(), /3 звезды/);
       const cabinet = await capture(p, `${name}-cabinet`);
       assert.deepEqual(cabinet.panel, first.panel);
       await home(p);

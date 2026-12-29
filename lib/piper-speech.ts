@@ -45,8 +45,10 @@ export function speakPiper(text: string, options: Options) {
     options.onError(error instanceof Error ? error : new Error(String(error)));
   };
   options.onStatus?.('Подготавливаю голос Piper…');
-  void import('./piper-client')
-    .then(async (client) => {
+  // Keep the worker's lifetime out of Vite's import/preload promise.
+  // Moving to the next card is a normal cancellation, not a missing chunk.
+  async function play() {
+      const client = await import('./piper-client');
       if (stopped) return;
       cancelGeneration = client.cancelPiperGeneration;
       const wav = await client.generatePiper(text, (value) => {
@@ -67,7 +69,7 @@ export function speakPiper(text: string, options: Options) {
         fail(new Error('Не удалось воспроизвести озвучку.'));
       options.onStatus?.('Воспроизведение…');
       await audio.play();
-    })
-    .catch(fail);
+  }
+  void play().catch(fail);
   return cancel;
 }

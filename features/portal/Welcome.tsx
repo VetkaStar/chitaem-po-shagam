@@ -32,7 +32,7 @@ export default function Welcome({
         <div className="welcome-intro">
           <p className="eyebrow">Бесплатный тренажёр чтения</p>
           <h1>Учимся читать <em>в своём темпе</em></h1>
-          <p>От первых букв до рассказов. Можно слушать, читать вслух и заниматься вместе со взрослым.</p>
+          <p>От первых букв до рассказов.<span> Можно слушать, читать вслух и заниматься вместе со взрослым.</span></p>
           <img src="./reading-fox.webp" width="640" height="640" alt="" fetchPriority="high" />
         </div>
       )}

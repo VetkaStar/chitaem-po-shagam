@@ -72,7 +72,9 @@ try {
     await dialog.getByRole('button',{name:/Другое движение/}).click();
     assert.notEqual(await dialog.locator('.movement h3').textContent(),initial);
     await dialog.getByRole('button',{name:/Игротека лисёнка/}).click();
-    const frame=page.locator('iframe[title="Игры и альбом наклеек"]');
+    // The cards can already exist inside a hidden frame while the loading
+    // screen still covers it. Only hit-test the gallery a learner can see.
+    const frame=page.locator('iframe[title="Игры и альбом наклеек"][data-ready="true"]');
     const game=frame.contentFrame();
     // At 140–160% Playwright's frame-relative click does not account for the
     // page's CSS zoom. Hit the visible centre in physical page coordinates.

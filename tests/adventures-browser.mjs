@@ -67,7 +67,9 @@ async function run(width, height) {
     });
   };
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const frame = page.locator('iframe[title="Приключения лисёнка"]');
+  const frame = page.locator(
+    'iframe[title="Приключения лисёнка"][data-ready="true"]',
+  );
   const game = frame.contentFrame();
   const click = async (selector) => {
     const b = game.locator(selector);
@@ -188,6 +190,9 @@ async function run(width, height) {
       if (await button('Открыть меню').isVisible())
         await button('Открыть меню').click();
       await button('Игротека').click();
+      await page
+        .locator('iframe[title="Игры и альбом наклеек"][data-ready="true"]')
+        .waitFor();
       await button('Ещё 8 игр').waitFor();
     };
     await open();
@@ -314,7 +319,7 @@ async function run(width, height) {
     await button('Ещё 6 игр').click();
     await button('Ещё 8 игр').waitFor();
     await page
-      .locator('iframe[title="Игры и альбом наклеек"]')
+      .locator('iframe[title="Игры и альбом наклеек"][data-ready="true"]')
       .contentFrame()
       .locator('.cover')
       .first()

@@ -70,7 +70,7 @@ try {
     await b('Продолжить занятие →').click();
   };
   const game = page
-    .locator('iframe[title="Игры и альбом наклеек"]')
+    .locator('iframe[title="Игры и альбом наклеек"][data-ready="true"]')
     .contentFrame();
   const games = async () => {
     await menu();
@@ -80,7 +80,7 @@ try {
     return game.locator('#album strong').innerText();
   };
   const second = page
-    .locator('iframe[title="Приключения лисёнка"]')
+    .locator('iframe[title="Приключения лисёнка"][data-ready="true"]')
     .contentFrame();
   const adventureAlbum = async () => {
     await b('Ещё 8 игр').click();

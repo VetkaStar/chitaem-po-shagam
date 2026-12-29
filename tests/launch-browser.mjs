@@ -16,7 +16,7 @@ const base = process.env.PRODUCTION_URL || 'http://127.0.0.1:' + server.httpServ
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
 const errors = [];
 try {
-  for (const [width, height] of [[320, 640], [375, 667], [390, 844], [768, 1024], [1366, 768]]) {
+  for (const [width, height] of [[320, 568], [320, 640], [375, 667], [390, 844], [768, 1024], [1366, 768]]) {
     const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     p.setDefaultTimeout(20000);
     p.on('pageerror', e => errors.push(e.message));
@@ -30,8 +30,32 @@ try {
     await p.locator('.first-visit').waitFor();
     assert(await p.locator('.welcome-intro img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
     await fits();
+    const startActions = () => p.locator('.first-visit button[type=submit]').evaluateAll(nodes =>
+      nodes.map(el => {
+        const r = el.getBoundingClientRect();
+        return { y: r.y + scrollY, height: r.height, bottom: r.bottom + scrollY };
+      }),
+    );
+    const initialButtons = await startActions();
+    assert.equal(initialButtons.length, 2);
+    assert(initialButtons.every(r => r.height >= 44 && r.bottom <= height), 'starting route outside the viewport at ' + width);
     await p.getByLabel('Как тебя называть?').fill('Лисёнок');
     await p.getByLabel('Сколько тебе лет?').selectOption('7');
+    assert.deepEqual(await startActions(), initialButtons, 'buttons moved on profile input');
+    if (width <= 390) {
+      await p.setViewportSize({ width, height: height - 220 });
+      assert.deepEqual(await startActions(), initialButtons, 'form reflowed when the available height changed');
+      await p.setViewportSize({ width: height, height: width });
+      await fits();
+      assert((await startActions()).every(r => r.height >= 44 && r.bottom <= width), 'starting route outside the rotated viewport at ' + height);
+      assert(await p.locator('.welcome-intro img').evaluate(el => el.getBoundingClientRect().bottom + scrollY <= innerHeight + 1), 'mascot cut off after rotation');
+      await p.locator('.welcome-options summary').click();
+      await fits();
+      await p.locator('.welcome-options summary').click();
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await startActions(), initialButtons, 'portrait positions did not recover after rotation');
+      assert.equal(await p.getByLabel('Сколько тебе лет?').inputValue(), '7');
+    }
     await p.locator('.header-about').click();
     await p.locator('.about-return').click();
     assert.equal(await p.getByLabel('Как тебя называть?').inputValue(), 'Лисёнок');
@@ -107,7 +131,7 @@ try {
     await p.locator('.cabinet').waitFor();
     assert.equal(await snapshot(), before);
     await p.close();
-    console.log('PASS launch, direct route, reload, exercise and cancel at ' + width);
+    console.log('PASS launch, direct route, reload, exercise and cancel at ' + width + 'x' + height);
   }
   if (server) {
     const p = await browser.newPage();

@@ -5342,6 +5342,9 @@ html:has(.games-dialog) { scrollbar-gutter: auto; }
   left: calc(50vw / var(--zoom));
   grid-template-rows: minmax(0, 1fr) auto; gap: 0;
   border-radius: 0; padding: 0; background: #f7f8f2; overflow: hidden;
+  /* The dialog inherits a duration for every property. Follow viewport
+     rotation in the same frame so the return control stays reachable. */
+  transition: none;
   animation: none;
 }
 .games-window { position: relative; min-width: 0; min-height: 0; }

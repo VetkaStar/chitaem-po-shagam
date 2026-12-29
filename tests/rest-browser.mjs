@@ -12,12 +12,41 @@ const { chromium } = process.env.PLAYWRIGHT_PACKAGE
 const server = process.env.PRODUCTION_URL ? null : await createServer({configFile:path.resolve('vite.pages.config.ts'),server:{host:'127.0.0.1',port:0,hmr:false,forwardConsole:false},logLevel:'error'});
 await server?.listen();
 const browser = await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL || 'msedge'});
+// Check the first painted frames, not just the layout after a rotation settles.
+// The dialog's default width and height transitions can put Return off screen.
+async function checkGameRotation(page, width, height) {
+  await page.evaluate(({width, height}) => {
+    const pane = document.querySelector('.games-dialog');
+    const back = pane.querySelector('.games-toolbar button');
+    window.rotationFrames = [];
+    function sample() {
+      if (innerWidth === width && innerHeight === height) {
+        const r = pane.getBoundingClientRect();
+        const b = back.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        window.rotationFrames.push({
+          left: r.left, top: r.top, width: r.width, height: r.height, bottom: b.bottom,
+          reachable: back.contains(hit),
+        });
+      }
+      if (window.rotationFrames.length < 10) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }, {width, height});
+  await page.setViewportSize({width, height});
+  await page.waitForFunction(() => window.rotationFrames.length === 10);
+  for (const r of await page.evaluate(() => window.rotationFrames)) {
+    assert.ok(Math.abs(r.left) <= 1 && Math.abs(r.top) <= 1 &&
+      Math.abs(r.width - width) <= 1 && Math.abs(r.height - height) <= 1 &&
+      r.bottom <= height + 1 && r.reachable, 'Game moved on rotation: ' + JSON.stringify(r));
+  }
+}
 try {
   const out=path.resolve(process.env.PRODUCTION_URL ? '.local/game-room-live' : '.local/game-room');
   fs.mkdirSync(out,{recursive:true});
   for (const [width,height] of [[320,568],[667,375],[844,390],[1800,900],[1920,1080],[390,844],[820,1024],[1280,800]]) {
     if (process.argv[2] && !process.argv.slice(2).includes(String(width))) continue;
-    const page = await browser.newPage({viewport:{width,height},hasTouch:width<=844});
+    const page = await browser.newPage({viewport:{width,height},hasTouch:width<=844,isMobile:width===390});
     page.setDefaultTimeout(25000);
     page.setDefaultNavigationTimeout(60000);
     const errors = [];
@@ -71,6 +100,13 @@ try {
     await shot('index');
     for (const id of ['trail','river','sky','pairs','bubbles','music']) {
       await press('[data-game="'+id+'"]');
+      if (width === 390 && id === 'pairs') {
+        await game.locator('#skip-lesson').waitFor();
+        await checkGameRotation(page, height, width);
+        await shot('pairs-rotated');
+        await checkGameRotation(page, width, height);
+        await game.locator('#skip-lesson').waitFor();
+      }
       await playGuide({game,id,click:press,shot,width});
       await game.locator('#rules').waitFor();
       await game.locator('body').evaluate(async el=>{
